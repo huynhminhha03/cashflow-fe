@@ -110,6 +110,7 @@ export interface Budget {
   name: string;
   code: string;
   budget_type_id: number;
+  department_id?: number;
   BudgetType?: BudgetType;
   createdAt: string;
   updatedAt: string;
@@ -184,89 +185,89 @@ export interface TrendData {
 // Service Classes
 export class DepartmentService {
   static async getAll(params?: { page?: number; limit?: number; search?: string }) {
-    return apiClient.get<PaginatedResponse<Department>>('/api/department', params);
+    return apiClient.get<PaginatedResponse<Department>>('/api/departments', params);
   }
 
   static async getById(id: number) {
-    return apiClient.get<ApiResponse<Department>>(`/api/department/${id}`);
+    return apiClient.get<ApiResponse<Department>>(`/api/departments/${id}`);
   }
 
   static async create(data: Omit<Department, 'id' | 'createdAt' | 'updatedAt'>) {
-    return apiClient.post<ApiResponse<Department>>('/api/department', data);
+    return apiClient.post<ApiResponse<Department>>('/api/departments', data);
   }
 
   static async update(id: number, data: Partial<Department>) {
-    return apiClient.put<ApiResponse<Department>>(`/api/department/${id}`, data);
+    return apiClient.put<ApiResponse<Department>>(`/api/departments/${id}`, data);
   }
 
   static async delete(id: number) {
-    return apiClient.delete<ApiResponse<null>>(`/api/department/${id}`);
+    return apiClient.delete<ApiResponse<null>>(`/api/departments/${id}`);
   }
 }
 
 export class BudgetTypeService {
   static async getAll(params?: { page?: number; limit?: number; search?: string }) {
-    return apiClient.get<PaginatedResponse<BudgetType>>('/api/budget-type', params);
+    return apiClient.get<PaginatedResponse<BudgetType>>('/api/budget-types', params);
   }
 
   static async getById(id: number) {
-    return apiClient.get<ApiResponse<BudgetType>>(`/api/budget-type/${id}`);
+    return apiClient.get<ApiResponse<BudgetType>>(`/api/budget-types/${id}`);
   }
 
   static async create(data: Omit<BudgetType, 'id' | 'createdAt' | 'updatedAt'>) {
-    return apiClient.post<ApiResponse<BudgetType>>('/api/budget-type', data);
+    return apiClient.post<ApiResponse<BudgetType>>('/api/budget-types', data);
   }
 
   static async update(id: number, data: Partial<BudgetType>) {
-    return apiClient.put<ApiResponse<BudgetType>>(`/api/budget-type/${id}`, data);
+    return apiClient.put<ApiResponse<BudgetType>>(`/api/budget-types/${id}`, data);
   }
 
   static async delete(id: number) {
-    return apiClient.delete<ApiResponse<null>>(`/api/budget-type/${id}`);
+    return apiClient.delete<ApiResponse<null>>(`/api/budget-types/${id}`);
   }
 }
 
 export class BudgetService {
-  static async getAll(params?: { page?: number; limit?: number; search?: string; budget_type_id?: number }) {
-    return apiClient.get<PaginatedResponse<Budget>>('/api/budget', params);
+  static async getAll(params?: { page?: number; limit?: number}) {
+    return apiClient.get<PaginatedResponse<Budget>>('/api/budgets', params);
   }
 
   static async getById(id: number) {
-    return apiClient.get<ApiResponse<Budget>>(`/api/budget/${id}`);
+    return apiClient.get<ApiResponse<Budget>>(`/api/budgets/${id}`);
   }
 
   static async create(data: Omit<Budget, 'id' | 'createdAt' | 'updatedAt'>) {
-    return apiClient.post<ApiResponse<Budget>>('/api/budget', data);
+    return apiClient.post<ApiResponse<Budget>>('/api/budgets', data);
   }
 
   static async update(id: number, data: Partial<Budget>) {
-    return apiClient.put<ApiResponse<Budget>>(`/api/budget/${id}`, data);
+    return apiClient.put<ApiResponse<Budget>>(`/api/budgets/${id}`, data);
   }
 
   static async delete(id: number) {
-    return apiClient.delete<ApiResponse<null>>(`/api/budget/${id}`);
+    return apiClient.delete<ApiResponse<null>>(`/api/budgets/${id}`);
   }
 }
 
 export class CashFlowTypeService {
   static async getAll(params?: { page?: number; limit?: number; search?: string; parentId?: number }) {
-    return apiClient.get<PaginatedResponse<CashFlowType>>('/api/cash-flow-type', params);
+    return apiClient.get<PaginatedResponse<CashFlowType>>('/api/cash-flow-types', params);
   }
 
-  static async getById(id: number) {
-    return apiClient.get<ApiResponse<CashFlowType>>(`/api/cash-flow-type/${id}`);
+   static async getById(id: number) {
+    return apiClient.get<ApiResponse<CashFlowType>>(`/api/cash-flow-types/${id}`);
   }
 
   static async create(data: Omit<CashFlowType, 'id' | 'createdAt' | 'updatedAt'>) {
-    return apiClient.post<ApiResponse<CashFlowType>>('/api/cash-flow-type', data);
+    return apiClient.post<ApiResponse<CashFlowType>>('/api/cash-flow-types', data);
   }
 
   static async update(id: number, data: Partial<CashFlowType>) {
-    return apiClient.put<ApiResponse<CashFlowType>>(`/api/cash-flow-type/${id}`, data);
+    return apiClient.put<ApiResponse<CashFlowType>>(`/api/cash-flow-types/${id}`, data);
   }
 
   static async delete(id: number) {
-    return apiClient.delete<ApiResponse<null>>(`/api/cash-flow-type/${id}`);
+    return apiClient.delete<ApiResponse<null>>(`/api/cash-flow-types/${id}`);
   }
 }
 

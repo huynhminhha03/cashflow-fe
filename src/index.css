@@ -2,6 +2,17 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Global Full Viewport */
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
 /* Financial Management System Design System */
 
 @layer base {
@@ -116,5 +127,33 @@
 
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+/* Custom Sidebar Styles */
+@layer components {
+  .sidebar-content {
+    @apply opacity-100 visible;
+    transition: opacity 0.2s ease-in-out, visibility 0.2s ease-in-out;
+  }
+
+  .sidebar-collapsed .sidebar-content {
+    @apply opacity-100 visible;
+  }
+
+  .sidebar-menu-item {
+    @apply w-full min-h-[2.5rem] flex items-center;
+  }
+
+  .sidebar-menu-button {
+    @apply w-full flex items-center gap-3 px-3 py-2 rounded-md transition-all duration-200;
+  }
+
+  .sidebar-menu-button:hover {
+    @apply bg-accent text-accent-foreground;
+  }
+
+  .sidebar-menu-button[data-active="true"] {
+    @apply bg-primary text-primary-foreground font-medium;
   }
 }

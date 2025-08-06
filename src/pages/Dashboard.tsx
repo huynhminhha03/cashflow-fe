@@ -1,45 +1,33 @@
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { DashboardService, type DashboardOverview, type TrendData } from '@/lib/api';
 import { 
-  TrendingUp, 
-  TrendingDown, 
   DollarSign, 
-  Receipt, 
   Building2, 
-  CreditCard,
-  ArrowUpRight,
-  ArrowDownRight
+  FileText,
+  Wallet,
+  Loader2
 } from 'lucide-react';
+import { useTranslation } from '@/locales';
+import { DashboardService, type DashboardOverview } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
 const Dashboard = () => {
-  const [overview, setOverview] = useState<DashboardOverview | null>(null);
-  const [trends, setTrends] = useState<TrendData[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { t } = useTranslation();
   const { toast } = useToast();
+  const [overview, setOverview] = useState<DashboardOverview | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchData = async () => {
+    const fetchDashboardData = async () => {
       try {
         setLoading(true);
-        
-        const [overviewResponse, trendsResponse] = await Promise.all([
-          DashboardService.getOverview(),
-          DashboardService.getTrends({ period: 'month' })
-        ]);
-
-        if (overviewResponse.success) {
-          setOverview(overviewResponse.data);
-        }
-
-        if (trendsResponse.success) {
-          setTrends(trendsResponse.data.trends);
-        }
+        const response = await DashboardService.getOverview();
+        setOverview(response.data);
       } catch (error) {
+        console.error('Error fetching dashboard data:', error);
         toast({
-          title: "Lỗi tải dữ liệu",
-          description: error instanceof Error ? error.message : "Đã xảy ra lỗi",
+          title: t('error.loadData'),
+          description: error instanceof Error ? error.message : t('error.loadData'),
           variant: "destructive",
         });
       } finally {
@@ -47,256 +35,193 @@ const Dashboard = () => {
       }
     };
 
-    fetchData();
+    fetchDashboardData();
   }, [toast]);
 
-  const formatCurrency = (amount: number) => {
+  const formatCurrency = (amount: string | number) => {
+    const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
     return new Intl.NumberFormat('vi-VN', {
       style: 'currency',
       currency: 'VND',
-    }).format(amount);
+    }).format(numAmount);
   };
 
   if (loading) {
     return (
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <h1 className="text-3xl font-bold">Dashboard</h1>
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">{t('dashboard.title')}</h1>
+          <p className="text-muted-foreground">
+            {t('dashboard.subtitle')}
+          </p>
         </div>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {[...Array(4)].map((_, i) => (
-            <Card key={i} className="animate-pulse">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <div className="h-4 bg-muted rounded w-24"></div>
-                <div className="h-4 w-4 bg-muted rounded"></div>
-              </CardHeader>
-              <CardContent>
-                <div className="h-8 bg-muted rounded w-32 mb-2"></div>
-                <div className="h-3 bg-muted rounded w-20"></div>
-              </CardContent>
-            </Card>
-          ))}
+        <div className="flex items-center justify-center min-h-[400px]">
+          <div className="flex items-center space-x-2">
+            <Loader2 className="h-6 w-6 animate-spin" />
+            <span>{t('common.loading')}</span>
+          </div>
         </div>
       </div>
     );
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+  if (!overview) {
+    return (
+      <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-bold">Dashboard</h1>
+          <h1 className="text-3xl font-bold tracking-tight">{t('dashboard.title')}</h1>
           <p className="text-muted-foreground">
-            Tổng quan về tình hình tài chính và hoạt động
+            {t('dashboard.subtitle')}
           </p>
         </div>
-      </div>
-
-      {/* Overview Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Tổng số giao dịch
-            </CardTitle>
-            <Receipt className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {overview?.overview.totalTransactions || 0}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Giao dịch trong hệ thống
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Tổng giá trị
-            </CardTitle>
-            <DollarSign className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {formatCurrency(overview?.overview.totalAmount || 0)}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Tổng giá trị giao dịch
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Phòng ban hoạt động
-            </CardTitle>
-            <Building2 className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {overview?.departmentStats.length || 0}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Có giao dịch trong kỳ
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Loại ngân sách
-            </CardTitle>
-            <CreditCard className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {overview?.budgetTypeStats.length || 0}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Được sử dụng trong kỳ
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Department Stats */}
-      {overview?.departmentStats && overview.departmentStats.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Thống kê theo phòng ban</CardTitle>
-              <CardDescription>
-                Top phòng ban có giao dịch nhiều nhất
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {overview.departmentStats.slice(0, 5).map((dept, index) => (
-                  <div key={dept['CashFlow.Department.id']} className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
-                        <span className="text-sm font-medium text-primary">
-                          {index + 1}
-                        </span>
-                      </div>
-                      <div>
-                        <p className="font-medium">{dept['CashFlow.Department.name']}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {dept.transactionCount} giao dịch
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-medium">
-                        {formatCurrency(parseFloat(dept.totalAmount))}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Thống kê theo loại ngân sách</CardTitle>
-              <CardDescription>
-                Phân bổ theo từng loại ngân sách
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {overview.budgetTypeStats.map((budget, index) => (
-                  <div key={budget['Budget.BudgetType.id']} className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-success/10">
-                        <span className="text-sm font-medium text-success">
-                          {index + 1}
-                        </span>
-                      </div>
-                      <div>
-                        <p className="font-medium">{budget['Budget.BudgetType.name']}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {budget.transactionCount} giao dịch
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-medium">
-                        {formatCurrency(parseFloat(budget.totalAmount))}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+        <div className="flex items-center justify-center min-h-[400px]">
+          <p className="text-muted-foreground">{t('common.noData')}</p>
         </div>
-      )}
+      </div>
+    );
+  }
 
-      {/* Trends */}
-      {trends.length > 0 && (
+  const overviewStats = [
+    {
+      title: t("dashboard.totalTransactions"),
+      value: overview.overview.totalTransactions.toString(),
+      description: t("dashboard.transactionsDescription"),
+      icon: FileText,
+      color: "text-blue-600"
+    },
+    {
+      title: t("dashboard.totalRevenue"),
+      value: formatCurrency(overview.overview.totalAmount),
+      description: t("dashboard.totalValueDescription"),
+      icon: DollarSign,
+      color: "text-green-600"
+    },
+    {
+      title: t("dashboard.activeDepartments"),
+      value: overview.departmentStats.length.toString(),
+      description: t("dashboard.activeDepartmentsDescription"),
+      icon: Building2,
+      color: "text-purple-600"
+    },
+    {
+      title: t("dashboard.budgetTypes"),
+      value: overview.budgetTypeStats.length.toString(),
+      description: t("dashboard.budgetTypesDescription"),
+      icon: Wallet,
+      color: "text-orange-600"
+    }
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">{t('dashboard.title')}</h1>
+        <p className="text-muted-foreground">
+          {t('dashboard.subtitle')}
+        </p>
+      </div>
+
+      {/* Overview Stats */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {overviewStats.map((stat, index) => {
+          const Icon = stat.icon;
+          return (
+            <Card key={index}>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">
+                  {stat.title}
+                </CardTitle>
+                <Icon className={`h-4 w-4 ${stat.color}`} />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{stat.value}</div>
+                <p className="text-xs text-muted-foreground">
+                  {stat.description}
+                </p>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Department and Budget Stats */}
+      <div className="grid gap-6 md:grid-cols-2">
+        {/* Department Stats */}
         <Card>
           <CardHeader>
-            <CardTitle>Xu hướng theo tháng</CardTitle>
+            <CardTitle>{t('dashboard.departmentStats.title')}</CardTitle>
             <CardDescription>
-              Biến động giao dịch trong các tháng gần đây
+              {t('dashboard.departmentStats.description')}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              {trends.map((trend, index) => {
-                const prevTrend = trends[index - 1];
-                const currentAmount = parseFloat(trend.totalAmount);
-                const prevAmount = prevTrend ? parseFloat(prevTrend.totalAmount) : 0;
-                const change = prevAmount > 0 ? ((currentAmount - prevAmount) / prevAmount) * 100 : 0;
-                const isPositive = change >= 0;
-
-                return (
-                  <div key={trend.period} className="flex items-center justify-between p-4 rounded-lg border">
-                    <div className="flex items-center gap-3">
-                      <div className="flex flex-col">
-                        <p className="font-medium">
-                          {new Date(trend.period + '-01').toLocaleDateString('vi-VN', { 
-                            month: 'long', 
-                            year: 'numeric' 
-                          })}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {trend.transactionCount} giao dịch
-                        </p>
-                      </div>
+              {overview.departmentStats.map((dept, index) => (
+                <div key={dept['CashFlow.Department.id']} className="flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${
+                      index === 0 ? 'bg-blue-100 text-blue-700' :
+                      index === 1 ? 'bg-purple-100 text-purple-700' :
+                      index === 2 ? 'bg-green-100 text-green-700' :
+                      index === 3 ? 'bg-yellow-100 text-yellow-700' :
+                      'bg-gray-100 text-gray-700'
+                    }`}>
+                      {index + 1}
                     </div>
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        <p className="font-medium">
-                          {formatCurrency(currentAmount)}
-                        </p>
-                        {index > 0 && (
-                          <div className={`flex items-center gap-1 text-sm ${
-                            isPositive ? 'text-success' : 'text-destructive'
-                          }`}>
-                            {isPositive ? (
-                              <ArrowUpRight className="h-3 w-3" />
-                            ) : (
-                              <ArrowDownRight className="h-3 w-3" />
-                            )}
-                            {Math.abs(change).toFixed(1)}%
-                          </div>
-                        )}
-                      </div>
+                    <div>
+                      <p className="text-sm font-medium">{dept['CashFlow.Department.name']}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {dept.transactionCount} {t('common.items')}
+                      </p>
                     </div>
                   </div>
-                );
-              })}
+                  <div className="text-right">
+                    <p className="text-sm font-medium">{formatCurrency(dept.totalAmount)}</p>
+                  </div>
+                </div>
+              ))}
             </div>
           </CardContent>
         </Card>
-      )}
+
+        {/* Budget Stats */}
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('dashboard.budgetTypeStats.title')}</CardTitle>
+            <CardDescription>
+              {t('dashboard.budgetTypeStats.description')}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              {overview.budgetTypeStats.map((budget, index) => (
+                <div key={budget['Budget.BudgetType.id']} className="flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${
+                      index === 0 ? 'bg-green-100 text-green-700' :
+                      index === 1 ? 'bg-blue-100 text-blue-700' :
+                      index === 2 ? 'bg-purple-100 text-purple-700' :
+                      'bg-orange-100 text-orange-700'
+                    }`}>
+                      {index + 1}
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium">{budget['Budget.BudgetType.name']}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {budget.transactionCount} {t('common.items')}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-medium">{formatCurrency(budget.totalAmount)}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 };

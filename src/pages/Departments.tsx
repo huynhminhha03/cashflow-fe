@@ -47,7 +47,7 @@ const Departments = () => {
       const response = await DepartmentService.getAll({
         page,
         limit: 10,
-        search: search || undefined,
+        
       });
 
       if (response.success) {

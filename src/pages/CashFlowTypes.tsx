@@ -30,8 +30,11 @@ import {
 import { Label } from '@/components/ui/label';
 import { CashFlowTypeService, type CashFlowType } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { useTranslation } from '@/locales';
+
 
 const CashFlowTypes = () => {
+  const { t } = useTranslation();
   const [cashFlowTypes, setCashFlowTypes] = useState<CashFlowType[]>([]);
   const [allCashFlowTypes, setAllCashFlowTypes] = useState<CashFlowType[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,12 +57,13 @@ const CashFlowTypes = () => {
       const response = await CashFlowTypeService.getAll({
         page,
         limit: 10,
-        search: search || undefined,
+        search: search,
       });
 
       if (response.success) {
         const cashFlowTypeData = response.data.cashFlowTypes || response.data.cashFlowType;
         setCashFlowTypes(Array.isArray(cashFlowTypeData) ? cashFlowTypeData : []);
+        console.log('Fetched cash flow types:', cashFlowTypeData);
         const pagination = response.data.pagination;
         if (pagination && typeof pagination === 'object' && 'totalItems' in pagination) {
           setTotal(pagination.totalItems);
@@ -67,8 +71,8 @@ const CashFlowTypes = () => {
       }
     } catch (error) {
       toast({
-        title: "Lỗi",
-        description: "Không thể tải danh sách loại dòng tiền",
+        title: t('error.loadData'),
+        description: t('error.loadDataDescription'),
         variant: "destructive",
       });
     } finally {
@@ -84,7 +88,7 @@ const CashFlowTypes = () => {
         setAllCashFlowTypes(Array.isArray(cashFlowTypeData) ? cashFlowTypeData : []);
       }
     } catch (error) {
-      console.error('Error fetching all cash flow types:', error);
+      console.error(t('error.loadData'), error);
     }
   };
 
@@ -109,16 +113,16 @@ const CashFlowTypes = () => {
         const response = await CashFlowTypeService.update(editingCashFlowType.id, submitData);
         if (response.success) {
           toast({
-            title: "Thành công",
-            description: "Cập nhật loại dòng tiền thành công",
+            title: t('success.update'),
+            description: t('success.updateDescription'),
           });
         }
       } else {
         const response = await CashFlowTypeService.create(submitData);
         if (response.success) {
           toast({
-            title: "Thành công",
-            description: "Tạo loại dòng tiền thành công",
+            title: t('success.create'),
+            description: t('success.createDescription'),
           });
         }
       }
@@ -134,8 +138,8 @@ const CashFlowTypes = () => {
       fetchAllCashFlowTypes();
     } catch (error) {
       toast({
-        title: "Lỗi",
-        description: error instanceof Error ? error.message : "Đã xảy ra lỗi",
+        title: t('error.title'),
+        description: error instanceof Error ? error.message : t('error.description'),
         variant: "destructive",
       });
     }
@@ -152,22 +156,22 @@ const CashFlowTypes = () => {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Bạn có chắc chắn muốn xóa loại dòng tiền này?')) return;
-    
+    if (!confirm(t('cashFlowTypes.deleteConfirm'))) return;
+
     try {
       const response = await CashFlowTypeService.delete(id);
       if (response.success) {
         toast({
-          title: "Thành công",
-          description: "Xóa loại dòng tiền thành công",
+          title: t('success.delete'),
+          description: t('success.deleteDescription'),
         });
         fetchCashFlowTypes();
         fetchAllCashFlowTypes();
       }
     } catch (error) {
       toast({
-        title: "Lỗi",
-        description: error instanceof Error ? error.message : "Đã xảy ra lỗi",
+        title: t('error.title'),
+        description: error instanceof Error ? error.message : t('error.description'),
         variant: "destructive",
       });
     }
@@ -210,7 +214,7 @@ const CashFlowTypes = () => {
             </div>
           </TableCell>
           <TableCell>{cashFlowType.code}</TableCell>
-          <TableCell>{cashFlowType.Parent?.name || 'Gốc'}</TableCell>
+          <TableCell>{cashFlowType.Parent?.name}</TableCell>
           <TableCell>
             {new Date(cashFlowType.createdAt).toLocaleDateString('vi-VN')}
           </TableCell>
@@ -255,56 +259,56 @@ const CashFlowTypes = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Quản lý Loại dòng tiền</h1>
+          <h1 className="text-3xl font-bold">{t('cashFlowTypes.title')}</h1>
           <p className="text-muted-foreground">
-            Quản lý các loại dòng tiền theo cấu trúc phân cấp
+            {t('cashFlowTypes.description')}
           </p>
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
             <Button onClick={resetForm}>
               <Plus className="h-4 w-4 mr-2" />
-              Thêm loại dòng tiền
+              {t('common.create')}
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-[425px]">
             <form onSubmit={handleSubmit}>
               <DialogHeader>
                 <DialogTitle>
-                  {editingCashFlowType ? 'Sửa loại dòng tiền' : 'Thêm loại dòng tiền mới'}
+                  {editingCashFlowType ? t('cashFlowTypes.editTitle') : t('cashFlowTypes.addTitle')}
                 </DialogTitle>
                 <DialogDescription>
                   {editingCashFlowType 
-                    ? 'Cập nhật thông tin loại dòng tiền' 
-                    : 'Nhập thông tin để tạo loại dòng tiền mới'}
+                    ? t('cashFlowTypes.editDescription') 
+                    : t('cashFlowTypes.addDescription')}
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="name">Tên loại dòng tiền</Label>
+                  <Label htmlFor="name">{t('cashFlowTypes.nameLabel')}</Label>
                   <Input
                     id="name"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder="Ví dụ: Dòng tiền hoạt động"
+                    placeholder={t('cashFlowTypes.namePlaceholder')}
                     required
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="code">Mã loại dòng tiền</Label>
+                  <Label htmlFor="code">{t('cashFlowTypes.codeLabel')}</Label>
                   <Input
                     id="code"
                     value={formData.code}
                     onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                    placeholder="Ví dụ: CFT-OPR"
+                    placeholder={t('cashFlowTypes.codePlaceholder')}
                     required
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="parentId">Loại cha (tùy chọn)</Label>
+                  <Label htmlFor="parentId">{t('cashFlowTypes.parentIdLabel')}</Label>
                   <Select value={formData.parentId} onValueChange={(value) => setFormData({ ...formData, parentId: value })}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Chọn loại cha (để trống nếu là gốc)" />
+                      <SelectValue placeholder={t('cashFlowTypes.parentIdPlaceholder')} />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="">Không có (Loại gốc)</SelectItem>
@@ -319,7 +323,7 @@ const CashFlowTypes = () => {
               </div>
               <DialogFooter>
                 <Button type="submit">
-                  {editingCashFlowType ? 'Cập nhật' : 'Tạo mới'}
+                  {editingCashFlowType ? t('cashFlowTypes.updateButton') : t('cashFlowTypes.createButton')}
                 </Button>
               </DialogFooter>
             </form>
@@ -331,10 +335,10 @@ const CashFlowTypes = () => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <ArrowLeftRight className="h-5 w-5" />
-            Danh sách loại dòng tiền
+            {t('cashFlowTypes.listTitle')}
           </CardTitle>
           <CardDescription>
-            Tổng cộng {total} loại dòng tiền (có cấu trúc phân cấp)
+            {t('cashFlowTypes.listDescription')} {total}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -342,7 +346,7 @@ const CashFlowTypes = () => {
             <div className="relative flex-1 max-w-sm">
               <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Tìm kiếm loại dòng tiền..."
+                placeholder={t('cashFlowTypes.searchPlaceholder')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-8"
@@ -353,17 +357,17 @@ const CashFlowTypes = () => {
           {loading ? (
             <div className="text-center py-8">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
-              <p className="text-muted-foreground mt-2">Đang tải...</p>
+              <p className="text-muted-foreground mt-2">{t('common.loading')}</p>
             </div>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Tên loại dòng tiền</TableHead>
-                  <TableHead>Mã loại</TableHead>
-                  <TableHead>Loại cha</TableHead>
-                  <TableHead>Ngày tạo</TableHead>
-                  <TableHead className="text-right">Thao tác</TableHead>
+                  <TableHead>{t('cashFlowTypes.nameLabel')}</TableHead>
+                  <TableHead>{t('cashFlowTypes.codeLabel')}</TableHead>
+                  <TableHead>{t('cashFlowTypes.parentIdLabel')}</TableHead>
+                  <TableHead>{t('cashFlowTypes.createdAtLabel')}</TableHead>
+                  <TableHead className="text-right">{t('common.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -372,7 +376,7 @@ const CashFlowTypes = () => {
                     <TableCell colSpan={5} className="text-center py-8">
                       <div className="flex flex-col items-center gap-2">
                         <ArrowLeftRight className="h-8 w-8 text-muted-foreground" />
-                        <p className="text-muted-foreground">Không có loại dòng tiền nào</p>
+                        <p className="text-muted-foreground">{t('cashFlowTypes.noData')}</p>
                       </div>
                     </TableCell>
                   </TableRow>

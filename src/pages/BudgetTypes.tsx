@@ -43,7 +43,7 @@ const BudgetTypes = () => {
       const response = await BudgetTypeService.getAll({
         page,
         limit: 10,
-        search: search || undefined,
+        // search: search || undefined,
       });
 
       if (response.success) {

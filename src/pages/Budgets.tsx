@@ -3,6 +3,7 @@ import { Plus, Search, Edit, Trash2, TrendingUp } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DepartmentService, type Department } from '@/lib/api';
 import { 
   Table, 
   TableBody, 
@@ -34,6 +35,7 @@ import { useToast } from '@/hooks/use-toast';
 const Budgets = () => {
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [budgetTypes, setBudgetTypes] = useState<BudgetType[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -44,6 +46,7 @@ const Budgets = () => {
     name: '',
     code: '',
     budget_type_id: '',
+    department_id: '',
   });
   const { toast } = useToast();
 
@@ -53,7 +56,6 @@ const Budgets = () => {
       const response = await BudgetService.getAll({
         page,
         limit: 10,
-        search: search || undefined,
       });
 
       if (response.success) {
@@ -74,6 +76,17 @@ const Budgets = () => {
       setLoading(false);
     }
   };
+  const fetchDepartments = async () => {
+    try {
+      const response = await DepartmentService.getAll({ limit: 100 });
+      if (response.success) {
+        const departmentData = response.data.departments || response.data.department;
+        setDepartments(Array.isArray(departmentData) ? departmentData : []);
+      }
+    } catch (error) {
+      console.error('Error fetching departments:', error);
+    }
+  };  
 
   const fetchBudgetTypes = async () => {
     try {
@@ -102,6 +115,7 @@ const Budgets = () => {
       const submitData = {
         ...formData,
         budget_type_id: parseInt(formData.budget_type_id),
+        department_id:  parseInt(formData.department_id),
       };
 
       if (editingBudget) {
@@ -128,6 +142,7 @@ const Budgets = () => {
         name: '',
         code: '',
         budget_type_id: '',
+        department_id: '',
       });
       fetchBudgets();
     } catch (error) {
@@ -145,6 +160,7 @@ const Budgets = () => {
       name: budget.name,
       code: budget.code,
       budget_type_id: budget.budget_type_id.toString(),
+      department_id: budget.department_id ? budget.department_id.toString() : '',
     });
     setIsDialogOpen(true);
   };
@@ -176,6 +192,7 @@ const Budgets = () => {
       name: '',
       code: '',
       budget_type_id: '',
+      department_id: '',
     });
   };
 
@@ -309,6 +326,9 @@ const Budgets = () => {
                       <TableCell className="font-medium">{budget.name}</TableCell>
                       <TableCell>{budget.code}</TableCell>
                       <TableCell>{budget.BudgetType?.name || 'N/A'}</TableCell>
+                      <TableCell>
+                        {departments.find((d) => d.id === budget.department_id)?.name || 'N/A'}
+                      </TableCell>
                       <TableCell>
                         {new Date(budget.createdAt).toLocaleDateString('vi-VN')}
                       </TableCell>
