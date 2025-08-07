@@ -62,7 +62,7 @@ const CashFlows = () => {
       const response = await CashFlowService.getAll({
         page,
         limit: 10,
-        search: search || undefined,
+        search: search,
       });
 
       if (response.success) {

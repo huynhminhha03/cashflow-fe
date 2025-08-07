@@ -38,7 +38,15 @@ class ApiClient {
   }
 
   async get<T>(endpoint: string, params?: Record<string, any>): Promise<T> {
-    const url = params ? `${endpoint}?${new URLSearchParams(params)}` : endpoint;
+    let cleanParams: Record<string, any> = {};
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') {
+          cleanParams[key] = value;
+        }
+      });
+    }
+    const url = Object.keys(cleanParams).length > 0 ? `${endpoint}?${new URLSearchParams(cleanParams)}` : endpoint;
     return this.request<T>(url);
   }
 
@@ -228,7 +236,7 @@ export class BudgetTypeService {
 }
 
 export class BudgetService {
-  static async getAll(params?: { page?: number; limit?: number}) {
+  static async getAll(params?: { page?: number; limit?: number }) {
     return apiClient.get<PaginatedResponse<Budget>>('/api/budgets', params);
   }
 
@@ -254,7 +262,7 @@ export class CashFlowTypeService {
     return apiClient.get<PaginatedResponse<CashFlowType>>('/api/cash-flow-types', params);
   }
 
-   static async getById(id: number) {
+  static async getById(id: number) {
     return apiClient.get<ApiResponse<CashFlowType>>(`/api/cash-flow-types/${id}`);
   }
 
@@ -272,102 +280,111 @@ export class CashFlowTypeService {
 }
 
 export class CashFlowService {
-  static async getAll(params?: { 
-    page?: number; 
-    limit?: number; 
-    search?: string; 
-    deparment_id?: number; 
+  static async getAll(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    deparment_id?: number;
     cash_flow_type_id?: number;
   }) {
-    return apiClient.get<PaginatedResponse<CashFlow>>('/api/cash-flow', params);
+    return apiClient.get<PaginatedResponse<CashFlow>>('/api/cash-flows', params);
   }
 
   static async getById(id: number) {
-    return apiClient.get<ApiResponse<CashFlow>>(`/api/cash-flow/${id}`);
+    return apiClient.get<ApiResponse<CashFlow>>(`/api/cash-flows/${id}`);
   }
 
   static async create(data: Omit<CashFlow, 'id' | 'createdAt' | 'updatedAt'>) {
-    return apiClient.post<ApiResponse<CashFlow>>('/api/cash-flow', data);
+    return apiClient.post<ApiResponse<CashFlow>>('/api/cash-flows', data);
   }
 
   static async update(id: number, data: Partial<CashFlow>) {
-    return apiClient.put<ApiResponse<CashFlow>>(`/api/cash-flow/${id}`, data);
+    return apiClient.put<ApiResponse<CashFlow>>(`/api/cash-flows/${id}`, data);
   }
 
   static async delete(id: number) {
-    return apiClient.delete<ApiResponse<null>>(`/api/cash-flow/${id}`);
+    return apiClient.delete<ApiResponse<null>>(`/api/cash-flows/${id}`);
   }
 }
 
 export class TransactionService {
-  static async getAll(params?: { 
-    page?: number; 
-    limit?: number; 
-    search?: string; 
-    cash_flow_id?: number; 
+  static async getAll(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    cash_flow_id?: number;
     budget_id?: number;
     start_date?: string;
     end_date?: string;
   }) {
-    return apiClient.get<PaginatedResponse<Transaction>>('/api/transaction', params);
+    return apiClient.get<PaginatedResponse<Transaction>>('/api/transactions', params);
   }
 
   static async getById(id: number) {
-    return apiClient.get<ApiResponse<Transaction>>(`/api/transaction/${id}`);
+    return apiClient.get<ApiResponse<Transaction>>(`/api/transactions/${id}`);
   }
 
   static async create(data: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>) {
-    return apiClient.post<ApiResponse<Transaction>>('/api/transaction', data);
+    return apiClient.post<ApiResponse<Transaction>>('/api/transactions', data);
   }
 
   static async update(id: number, data: Partial<Transaction>) {
-    return apiClient.put<ApiResponse<Transaction>>(`/api/transaction/${id}`, data);
+    return apiClient.put<ApiResponse<Transaction>>(`/api/transactions/${id}`, data);
   }
 
   static async delete(id: number) {
-    return apiClient.delete<ApiResponse<null>>(`/api/transaction/${id}`);
+    return apiClient.delete<ApiResponse<null>>(`/api/transactions/${id}`);
   }
 }
 
 export class DashboardService {
-  static async getOverview(params?: { 
-    start_date?: string; 
-    end_date?: string; 
-    deparment_id?: number; 
+  static async getOverview(params?: {
+    start_date?: string;
+    end_date?: string;
+    deparment_id?: number;
   }) {
     return apiClient.get<ApiResponse<DashboardOverview>>('/api/dashboard/overview', params);
   }
 
-  static async getTrends(params?: { 
+  static async getTransactionTrends(params?: {
     period?: 'day' | 'week' | 'month' | 'year';
-    start_date?: string; 
-    end_date?: string; 
-    deparment_id?: number; 
+    start_date?: string;
+    end_date?: string;
+    deparment_id?: number;
   }) {
     return apiClient.get<ApiResponse<{ trends: TrendData[]; period: string; summary: any }>>('/api/dashboard/trends', params);
   }
 
-  static async getCashFlowStats(params?: { 
-    start_date?: string; 
-    end_date?: string; 
-    deparment_id?: number; 
+  static async getCashFlowStatsByType(params?: {
+    start_date?: string;
+    end_date?: string;
+    deparment_id?: number;
   }) {
     return apiClient.get<ApiResponse<any>>('/api/dashboard/cashflow-stats', params);
   }
 
-  static async getTopDepartments(params?: { 
+  static async getTopDepartments(params?: {
     limit?: number;
-    start_date?: string; 
-    end_date?: string; 
+    start_date?: string;
+    end_date?: string;
   }) {
     return apiClient.get<ApiResponse<any>>('/api/dashboard/top-departments', params);
   }
 
-  static async getBudgetUtilization(params?: { 
-    start_date?: string; 
-    end_date?: string; 
-    budget_type_id?: number; 
+  static async getBudgetUtilization(params?: {
+    start_date?: string;
+    end_date?: string;
+    budget_type_id?: number;
   }) {
     return apiClient.get<ApiResponse<any>>('/api/dashboard/budget-utilization', params);
   }
+  static async getTransactionStatsByCashFlow(params?: {
+    start_date?: string;
+    end_date?: string;
+    deparment_id?: number;
+    cash_flow_type_id?: number;
+  }) {
+    return apiClient.get<ApiResponse<any>>('/api/dashboard/transaction-stats-by-cashflow', params);
+  }
+
 }

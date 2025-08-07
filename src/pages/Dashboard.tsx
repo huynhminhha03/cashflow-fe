@@ -1,43 +1,365 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { 
-  DollarSign, 
-  Building2, 
-  FileText,
-  Wallet,
-  Loader2
-} from 'lucide-react';
+import { Loader2, DollarSign, Building2, FileText, Wallet } from 'lucide-react';
 import { useTranslation } from '@/locales';
-import { DashboardService, type DashboardOverview } from '@/lib/api';
+import { DashboardService, DepartmentService, BudgetTypeService, CashFlowTypeService, type DashboardOverview, type Department, type BudgetType, type CashFlowType, type TrendData } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import Filter from '@/components/ui/filter';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 
 const Dashboard = () => {
-  const { t } = useTranslation();
-  const { toast } = useToast();
-  const [overview, setOverview] = useState<DashboardOverview | null>(null);
-  const [loading, setLoading] = useState(true);
-
+  // ...existing code...
+  // Lấy tất cả dữ liệu khi vào trang lần đầu
   useEffect(() => {
-    const fetchDashboardData = async () => {
+    // Gọi tất cả các API cần thiết
+    const fetchAll = async () => {
+      setLoadingOverview(true);
+      setLoadingTrend(true);
+      setLoadingCashFlow(true);
+      setLoadingDepartments(true);
+      setLoadingBudget(true);
+      setLoadingStatsByCL(true);
       try {
-        setLoading(true);
-        const response = await DashboardService.getOverview();
-        setOverview(response.data);
+        // Helper loại bỏ các trường rỗng/undefined
+        const filterParams = (params) => {
+          const result = {};
+          Object.entries(params).forEach(([key, value]) => {
+            if (value !== undefined && value !== '') {
+              result[key] = value;
+            }
+          });
+          return result;
+        };
+        const [overviewRes, deptRes, budgetTypeRes, cashFlowTypeRes, topDeptRes, budgetUtilRes, statsByCLRes] = await Promise.all([
+          DashboardService.getOverview(filterParams({ start_date: '', end_date: '' })),
+          DepartmentService.getAll(),
+          BudgetTypeService.getAll(),
+          CashFlowTypeService.getAll(),
+          DashboardService.getTopDepartments(filterParams({ start_date: '', end_date: '', limit: 10 })),
+          DashboardService.getBudgetUtilization(filterParams({ start_date: '', end_date: '' })),
+          DashboardService.getTransactionStatsByCashFlow({})
+        ]);
+        setOverview(overviewRes.data);
+        setDepartments(Array.isArray(deptRes.data.departments) ? deptRes.data.departments : []);
+        setBudgetTypes(Array.isArray(budgetTypeRes.data.budgetTypes) ? budgetTypeRes.data.budgetTypes : []);
+        setCashFlowTypes(Array.isArray(cashFlowTypeRes.data.cashFlowTypes) ? cashFlowTypeRes.data.cashFlowTypes : []);
+        setTopDepartments(topDeptRes.data.topDepartments || []);
+        setBudgetUtilization(budgetUtilRes.data.budgetUtilization || []);
+        setTransactionStatsByCL(statsByCLRes.data.cashFlowTypeStats || []);
       } catch (error) {
-        console.error('Error fetching dashboard data:', error);
         toast({
           title: t('error.loadData'),
           description: error instanceof Error ? error.message : t('error.loadData'),
-          variant: "destructive",
+          variant: 'destructive',
         });
       } finally {
-        setLoading(false);
+        setLoadingOverview(false);
+        setLoadingTrend(false);
+        setLoadingCashFlow(false);
+        setLoadingDepartments(false);
+        setLoadingBudget(false);
+        setLoadingStatsByCL(false);
       }
     };
+    fetchAll();
+  }, []);
+  // Phân trang cho transactionTrends
+  const [trendPage, setTrendPage] = useState(1);
+  const trendPageSize = 10;
+  const { t } = useTranslation();
+  const { toast } = useToast();
 
-    fetchDashboardData();
-  }, [toast]);
+  // State cho các filter và dữ liệu
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [budgetTypes, setBudgetTypes] = useState<BudgetType[]>([]);
+  const [cashFlowTypes, setCashFlowTypes] = useState<CashFlowType[]>([]);
+  const [overview, setOverview] = useState<DashboardOverview | null>(null);
+  // Loading state cho từng module
+  const [loadingOverview, setLoadingOverview] = useState(true);
+  const [loadingTrend, setLoadingTrend] = useState(false);
+  const [loadingCashFlow, setLoadingCashFlow] = useState(false);
+  const [loadingDepartments, setLoadingDepartments] = useState(false);
+  const [loadingBudget, setLoadingBudget] = useState(false);
+  const [loadingStatsByCL, setLoadingStatsByCL] = useState(false);
+  const [transactionTrends, setTransactionTrends] = useState<TrendData[]>([]);
+  const [cashFlowStats, setCashFlowStats] = useState<any[]>([]);
+  const [topDepartments, setTopDepartments] = useState<any[]>([]);
+  const [budgetUtilization, setBudgetUtilization] = useState<any[]>([]);
+  const [transactionStatsByCL, setTransactionStatsByCL] = useState<any[]>([]);
+  // Phân trang cho các bảng từng tab
+  // Cashflow tab
+  const [cfStatsPage, setCfStatsPage] = useState(1);
+  const cfStatsPageSize = 10;
+  const totalCfStatsPages = Math.ceil(cashFlowStats.length / cfStatsPageSize);
+  const pagedCfStats = cashFlowStats.slice((cfStatsPage - 1) * cfStatsPageSize, cfStatsPage * cfStatsPageSize);
 
+  // Departments tab
+  const [deptPage, setDeptPage] = useState(1);
+  const deptPageSize = 10;
+  const totalDeptPages = Math.ceil(topDepartments.length / deptPageSize);
+  const pagedDepartments = topDepartments.slice((deptPage - 1) * deptPageSize, deptPage * deptPageSize);
+
+  // Budget tab
+  const [budgetPage, setBudgetPage] = useState(1);
+  const budgetPageSize = 10;
+  const totalBudgetPages = Math.ceil(budgetUtilization.length / budgetPageSize);
+  const pagedBudget = budgetUtilization.slice((budgetPage - 1) * budgetPageSize, budgetPage * budgetPageSize);
+
+  // StatsByCL tab
+  const [statsByCLPage, setStatsByCLPage] = useState(1);
+  const statsByCLPageSize = 10;
+  const totalStatsByCLPages = Math.ceil(transactionStatsByCL.length / statsByCLPageSize);
+  const pagedStatsByCL = transactionStatsByCL.slice((statsByCLPage - 1) * statsByCLPageSize, statsByCLPage * statsByCLPageSize);
+  // Tính toán phân trang sau khi transactionTrends đã được khai báo
+  const totalTrendPages = Math.ceil(transactionTrends.length / trendPageSize);
+  const pagedTrends = transactionTrends.slice((trendPage - 1) * trendPageSize, trendPage * trendPageSize);
+
+  // Filter state
+  const [overviewFilter, setOverviewFilter] = useState({ start_date: '', end_date: '' });
+  const [trendFilter, setTrendFilter] = useState({ start_date: '', end_date: '', period: 'month', deparment_id: '' });
+  const [cashFLStatsFilter, setCashFLStatsFilter] = useState({ start_date: '', end_date: '', deparment_id: '' });
+  const [topDepartmentsFilter, setTopDepartmentsFilter] = useState({ start_date: '', end_date: '', limit: '10' });
+  const [budgetUtilizationFilter, setBudgetUtilizationFilter] = useState({ start_date: '', end_date: '', budget_type_id: '' });
+  const [tranStatsByCLFilter, setTranStatsByCLFilter] = useState({ start_date: '', end_date: '', deparment_id: '', cash_flow_type_id: '' });
+
+  // Fetch departments
+  useEffect(() => {
+    const fetchDepartments = async () => {
+      try {
+        const res = await DepartmentService.getAll();
+        setDepartments(Array.isArray(res.data.departments) ? res.data.departments : []);
+      } catch (err) {
+        setDepartments([]);
+      }
+    };
+    fetchDepartments();
+  }, []);
+
+  // Fetch budget types
+  useEffect(() => {
+    const fetchBudgetTypes = async () => {
+      try {
+        const res = await BudgetTypeService.getAll();
+        setBudgetTypes(Array.isArray(res.data.budgetTypes) ? res.data.budgetTypes : []);
+      } catch (err) {
+        setBudgetTypes([]);
+      }
+    };
+    fetchBudgetTypes();
+  }, []);
+
+  // Fetch cash flow types
+  useEffect(() => {
+    const fetchCashFlowTypes = async () => {
+      try {
+        const res = await CashFlowTypeService.getAll();
+        setCashFlowTypes(Array.isArray(res.data.cashFlowTypes) ? res.data.cashFlowTypes : []);
+      } catch (err) {
+        setCashFlowTypes([]);
+      }
+    };
+    fetchCashFlowTypes();
+  }, []);
+
+  // Filter options
+  const departmentOptions = departments.map(d => ({ value: d.id.toString(), label: d.name }));
+  const budgetTypeOptions = budgetTypes.map(b => ({ value: b.id.toString(), label: b.name }));
+  const cashFlowTypeOptions = cashFlowTypes.map(c => ({ value: c.id.toString(), label: c.name }));
+
+  // Helper for filter onChange
+  function handleFilterChange<T>(setter: React.Dispatch<React.SetStateAction<T>>) {
+    return (values: Record<string, string>) => setter(prev => ({ ...prev, ...values }));
+  }
+
+  // Filter fields (fix type)
+  const overviewFields = [
+    { type: "date" as const, name: "start_date", label: "Từ ngày" },
+    { type: "date" as const, name: "end_date", label: "Đến ngày" },
+  ];
+  const trendFields = [
+    {
+      type: "select" as const, name: "period", label: "Kỳ", options: [
+        { value: "day", label: "Ngày" },
+        { value: "week", label: "Tuần" },
+        { value: "month", label: "Tháng" },
+        { value: "year", label: "Năm" },
+      ]
+    },
+    { type: "date" as const, name: "start_date", label: "Từ ngày" },
+    { type: "date" as const, name: "end_date", label: "Đến ngày" },
+    { type: "select" as const, name: "deparment_id", label: "Phòng ban", options: departmentOptions },
+  ];
+  const cashFLStatsFields = [
+    { type: "date" as const, name: "start_date", label: "Từ ngày" },
+    { type: "date" as const, name: "end_date", label: "Đến ngày" },
+    { type: "select" as const, name: "deparment_id", label: "Phòng ban", options: departmentOptions },
+  ];
+  const topDepartmentsFields = [
+    { type: "date" as const, name: "start_date", label: "Từ ngày" },
+    { type: "date" as const, name: "end_date", label: "Đến ngày" },
+    { type: "text" as const, name: "limit", label: "Số lượng" },
+  ];
+  const budgetUtilizationFields = [
+    { type: "date" as const, name: "start_date", label: "Từ ngày" },
+    { type: "date" as const, name: "end_date", label: "Đến ngày" },
+    { type: "select" as const, name: "budget_type_id", label: "Loại ngân sách", options: budgetTypeOptions },
+  ];
+  const tranStatsByCLFields = [
+    { type: "date" as const, name: "start_date", label: "Từ ngày" },
+    { type: "date" as const, name: "end_date", label: "Đến ngày" },
+    { type: "select" as const, name: "deparment_id", label: "Phòng ban", options: departmentOptions },
+    { type: "select" as const, name: "cash_flow_type_id", label: "Loại dòng tiền", options: cashFlowTypeOptions },
+  ];
+
+  // Fetch Overview Data
+  useEffect(() => {
+    const fetchOverViewData = async () => {
+      try {
+        setLoadingOverview(true);
+        const response = await DashboardService.getOverview({
+          start_date: overviewFilter.start_date,
+          end_date: overviewFilter.end_date,
+        });
+        setOverview(response.data);
+      } catch (error) {
+        toast({
+          title: t('error.loadData'),
+          description: error instanceof Error ? error.message : t('error.loadData'),
+          variant: 'destructive',
+        });
+      } finally {
+        setLoadingOverview(false);
+      }
+    };
+    fetchOverViewData();
+  }, [toast, t, overviewFilter.start_date, overviewFilter.end_date]);
+
+  // Fetch Transaction Trend Data
+  useEffect(() => {
+    const fetchTrendData = async () => {
+      try {
+        setLoadingTrend(true);
+        const response = await DashboardService.getTransactionTrends({
+          start_date: trendFilter.start_date,
+          end_date: trendFilter.end_date,
+          period: trendFilter.period as 'day' | 'week' | 'month' | 'year',
+          deparment_id: trendFilter.deparment_id ? Number(trendFilter.deparment_id) : undefined,
+        });
+        setTransactionTrends(response.data.trends || []);
+        console.log('Transaction Trends:', response.data.trends);
+      } catch (error) {
+        toast({
+          title: t('error.loadData'),
+          description: error instanceof Error ? error.message : t('error.loadData'),
+          variant: 'destructive',
+        });
+      } finally {
+        setLoadingTrend(false);
+      }
+    };
+    fetchTrendData();
+  }, [toast, t, trendFilter.start_date, trendFilter.end_date, trendFilter.period, trendFilter.deparment_id]);
+
+  // Fetch CashFlow Stats
+  useEffect(() => {
+    const fetchCashFlowStats = async () => {
+      try {
+        setLoadingCashFlow(true);
+        const response = await DashboardService.getCashFlowStatsByType({
+          start_date: cashFLStatsFilter.start_date,
+          end_date: cashFLStatsFilter.end_date,
+          deparment_id: cashFLStatsFilter.deparment_id ? Number(cashFLStatsFilter.deparment_id) : undefined,
+        });
+        setCashFlowStats(response.data.cashFlowTypeStats || []);
+        console.log('Cash Flow Stats:', response.data.cashFlowTypeStats);
+      } catch (error) {
+        toast({
+          title: t('error.loadData'),
+          description: error instanceof Error ? error.message : t('error.loadData'),
+          variant: 'destructive',
+        });
+      } finally {
+        setLoadingCashFlow(false);
+      }
+    };
+    fetchCashFlowStats();
+  }, [toast, t, cashFLStatsFilter.start_date, cashFLStatsFilter.end_date, cashFLStatsFilter.deparment_id]);
+
+  // Fetch Top Departments
+  useEffect(() => {
+    const fetchTopDepartments = async () => {
+      try {
+        setLoadingDepartments(true);
+        const response = await DashboardService.getTopDepartments({
+          start_date: topDepartmentsFilter.start_date,
+          end_date: topDepartmentsFilter.end_date,
+          limit: topDepartmentsFilter.limit ? Number(topDepartmentsFilter.limit) : undefined,
+        });
+        setTopDepartments(response.data.topDepartments || []);
+      } catch (error) {
+        toast({
+          title: t('error.loadData'),
+          description: error instanceof Error ? error.message : t('error.loadData'),
+          variant: 'destructive',
+        });
+      } finally {
+        setLoadingDepartments(false);
+      }
+    };
+    fetchTopDepartments();
+  }, [toast, t, topDepartmentsFilter.start_date, topDepartmentsFilter.end_date, topDepartmentsFilter.limit]);
+
+  // Fetch Budget Utilization  
+  useEffect(() => {
+    const fetchBudgetUtilization = async () => {
+      try {
+        setLoadingBudget(true);
+        const response = await DashboardService.getBudgetUtilization({
+          start_date: budgetUtilizationFilter.start_date,
+          end_date: budgetUtilizationFilter.end_date,
+          budget_type_id: budgetUtilizationFilter.budget_type_id ? Number(budgetUtilizationFilter.budget_type_id) : undefined,
+        });
+        setBudgetUtilization(response.data.budgetUtilization || []);
+      } catch (error) {
+        toast({
+          title: t('error.loadData'),
+          description: error instanceof Error ? error.message : t('error.loadData'),
+          variant: 'destructive',
+        });
+      } finally {
+        setLoadingBudget(false);
+      }
+    };
+    fetchBudgetUtilization();
+  }, [toast, t, budgetUtilizationFilter.start_date, budgetUtilizationFilter.end_date, budgetUtilizationFilter.budget_type_id]);
+
+  // Fetch Transaction Stats By CashFlow
+  useEffect(() => {
+    const fetchTransactionStatsByCL = async () => {
+      try {
+        setLoadingStatsByCL(true);
+        const response = await DashboardService.getTransactionStatsByCashFlow({
+          start_date: tranStatsByCLFilter.start_date,
+          end_date: tranStatsByCLFilter.end_date,
+          deparment_id: tranStatsByCLFilter.deparment_id ? Number(tranStatsByCLFilter.deparment_id) : undefined,
+          cash_flow_type_id: tranStatsByCLFilter.cash_flow_type_id ? Number(tranStatsByCLFilter.cash_flow_type_id) : undefined,
+        });
+        setTransactionStatsByCL(response.data.cashFlowTypeStats || []);
+      } catch (error) {
+        toast({
+          title: t('error.loadData'),
+          description: error instanceof Error ? error.message : t('error.loadData'),
+          variant: 'destructive',
+        });
+      } finally {
+        setLoadingStatsByCL(false);
+      }
+    };
+    fetchTransactionStatsByCL();
+  }, [toast, t, tranStatsByCLFilter.start_date, tranStatsByCLFilter.end_date, tranStatsByCLFilter.deparment_id, tranStatsByCLFilter.cash_flow_type_id]);
+
+  // Format Currency
   const formatCurrency = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
     return new Intl.NumberFormat('vi-VN', {
@@ -46,14 +368,16 @@ const Dashboard = () => {
     }).format(numAmount);
   };
 
-  if (loading) {
-    return (
+  // State cho phân trang cashFlowTypeStats
+  // ...existing code...
+
+  let dashboardContent;
+  if (loadingOverview) {
+    dashboardContent = (
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">{t('dashboard.title')}</h1>
-          <p className="text-muted-foreground">
-            {t('dashboard.subtitle')}
-          </p>
+          <p className="text-muted-foreground">{t('dashboard.subtitle')}</p>
         </div>
         <div className="flex items-center justify-center min-h-[400px]">
           <div className="flex items-center space-x-2">
@@ -63,16 +387,12 @@ const Dashboard = () => {
         </div>
       </div>
     );
-  }
-
-  if (!overview) {
-    return (
+  } else if (!overview) {
+    dashboardContent = (
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">{t('dashboard.title')}</h1>
-          <p className="text-muted-foreground">
-            {t('dashboard.subtitle')}
-          </p>
+          <p className="text-muted-foreground">{t('dashboard.subtitle')}</p>
         </div>
         <div className="flex items-center justify-center min-h-[400px]">
           <p className="text-muted-foreground">{t('common.noData')}</p>
@@ -81,146 +401,596 @@ const Dashboard = () => {
     );
   }
 
-  const overviewStats = [
+  // Stats cards
+  const overviewStats = overview ? [
     {
-      title: t("dashboard.totalTransactions"),
+      title: t('dashboard.totalTransactions'),
       value: overview.overview.totalTransactions.toString(),
-      description: t("dashboard.transactionsDescription"),
+      description: t('dashboard.transactionsDescription'),
       icon: FileText,
-      color: "text-blue-600"
+      color: 'text-blue-600',
     },
     {
-      title: t("dashboard.totalRevenue"),
+      title: t('dashboard.totalRevenue'),
       value: formatCurrency(overview.overview.totalAmount),
-      description: t("dashboard.totalValueDescription"),
+      description: t('dashboard.totalValueDescription'),
       icon: DollarSign,
-      color: "text-green-600"
+      color: 'text-green-600',
     },
     {
-      title: t("dashboard.activeDepartments"),
+      title: t('dashboard.activeDepartments'),
       value: overview.departmentStats.length.toString(),
-      description: t("dashboard.activeDepartmentsDescription"),
+      description: t('dashboard.activeDepartmentsDescription'),
       icon: Building2,
-      color: "text-purple-600"
+      color: 'text-purple-600',
     },
     {
-      title: t("dashboard.budgetTypes"),
+      title: t('dashboard.budgetTypes'),
       value: overview.budgetTypeStats.length.toString(),
-      description: t("dashboard.budgetTypesDescription"),
+      description: t('dashboard.budgetTypesDescription'),
       icon: Wallet,
-      color: "text-orange-600"
-    }
+      color: 'text-orange-600',
+    },
+  ] : [];
+
+  const tabList = [
+    { key: 'trend', label: 'Xu hướng giao dịch trong tháng' },
+    { key: 'cashflow', label: 'Thống kê dòng tiền theo loại' },
+    { key: 'departments', label: 'Phòng ban nổi bật' },
+    { key: 'budget', label: 'Hiệu suất sử dụng ngân sách' },
+    { key: 'statsByCL', label: 'Thống kê giao dịch theo dòng tiền' },
   ];
+  const [activeTab, setActiveTab] = useState('trend');
 
-  return (
-    <div className="space-y-6">
+  return dashboardContent || (
+    <div className="space-y-8 px-4 py-6 max-w-screen-xl mx-auto">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">{t('dashboard.title')}</h1>
-        <p className="text-muted-foreground">
-          {t('dashboard.subtitle')}
-        </p>
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 mb-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight mb-1">{t('dashboard.title')}</h1>
+          <p className="text-muted-foreground text-base">{t('dashboard.subtitle')}</p>
+        </div>
       </div>
-
-      {/* Overview Stats */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {/* Stats Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         {overviewStats.map((stat, index) => {
           const Icon = stat.icon;
           return (
-            <Card key={index}>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  {stat.title}
-                </CardTitle>
-                <Icon className={`h-4 w-4 ${stat.color}`} />
+            <Card key={index} className="shadow-sm border border-border/60">
+              <CardHeader className="flex flex-row items-center justify-between pb-1">
+                <CardTitle className="text-sm font-semibold">{stat.title}</CardTitle>
+                <Icon className={`h-5 w-5 ${stat.color}`} />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{stat.value}</div>
-                <p className="text-xs text-muted-foreground">
-                  {stat.description}
-                </p>
+                <div className="text-2xl font-bold mb-1">{stat.value}</div>
+                <p className="text-xs text-muted-foreground">{stat.description}</p>
               </CardContent>
             </Card>
           );
         })}
       </div>
-
       {/* Department and Budget Stats */}
       <div className="grid gap-6 md:grid-cols-2">
         {/* Department Stats */}
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('dashboard.departmentStats.title')}</CardTitle>
-            <CardDescription>
-              {t('dashboard.departmentStats.description')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {overview.departmentStats.map((dept, index) => (
-                <div key={dept['CashFlow.Department.id']} className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${
-                      index === 0 ? 'bg-blue-100 text-blue-700' :
-                      index === 1 ? 'bg-purple-100 text-purple-700' :
-                      index === 2 ? 'bg-green-100 text-green-700' :
-                      index === 3 ? 'bg-yellow-100 text-yellow-700' :
-                      'bg-gray-100 text-gray-700'
-                    }`}>
-                      {index + 1}
+        <section>
+          <h2 className="text-lg font-semibold mb-2">{t('dashboard.departmentStats.title')}</h2>
+          <Card className="border border-border/60">
+            <CardContent className="p-4">
+              <div className="space-y-4">
+                {overview && overview.departmentStats.map((dept, index) => (
+                  <div key={dept['CashFlow.Department.id']} className="flex items-center justify-between">
+                    <div className="flex items-center space-x-3">
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${index === 0 ? 'bg-blue-100 text-blue-700' :
+                        index === 1 ? 'bg-purple-100 text-purple-700' :
+                          index === 2 ? 'bg-green-100 text-green-700' :
+                            index === 3 ? 'bg-yellow-100 text-yellow-700' :
+                              'bg-gray-100 text-gray-700'
+                        }`}>
+                        {index + 1}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium">{dept['CashFlow.Department.name']}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {dept.transactionCount} {t('common.items')}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-sm font-medium">{dept['CashFlow.Department.name']}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {dept.transactionCount} {t('common.items')}
-                      </p>
+                    <div className="text-right">
+                      <p className="text-sm font-medium">{formatCurrency(dept.totalAmount)}</p>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium">{formatCurrency(dept.totalAmount)}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </section>
         {/* Budget Stats */}
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('dashboard.budgetTypeStats.title')}</CardTitle>
-            <CardDescription>
-              {t('dashboard.budgetTypeStats.description')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {overview.budgetTypeStats.map((budget, index) => (
-                <div key={budget['Budget.BudgetType.id']} className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${
-                      index === 0 ? 'bg-green-100 text-green-700' :
-                      index === 1 ? 'bg-blue-100 text-blue-700' :
-                      index === 2 ? 'bg-purple-100 text-purple-700' :
-                      'bg-orange-100 text-orange-700'
-                    }`}>
-                      {index + 1}
+        <section>
+          <h2 className="text-lg font-semibold mb-2">{t('dashboard.budgetTypeStats.title')}</h2>
+          <Card className="border border-border/60">
+            <CardContent className="p-4">
+              <div className="space-y-4">
+                {overview && overview.budgetTypeStats.map((budget, index) => (
+                  <div key={budget['Budget.BudgetType.id']} className="flex items-center justify-between">
+                    <div className="flex items-center space-x-3">
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${index === 0 ? 'bg-green-100 text-green-700' :
+                        index === 1 ? 'bg-blue-100 text-blue-700' :
+                          index === 2 ? 'bg-purple-100 text-purple-700' :
+                            'bg-orange-100 text-orange-700'
+                        }`}>
+                        {index + 1}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium">{budget['Budget.BudgetType.name']}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {budget.transactionCount} {t('common.items')}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-sm font-medium">{budget['Budget.BudgetType.name']}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {budget.transactionCount} {t('common.items')}
-                      </p>
+                    <div className="text-right">
+                      <p className="text-sm font-medium">{formatCurrency(budget.totalAmount)}</p>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium">{formatCurrency(budget.totalAmount)}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </section>
+      </div>
+      {/* Tabs */}
+      <div className="mb-6">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className="flex gap-2">
+            {tabList.map(tab => (
+              <TabsTrigger
+                key={tab.key}
+                value={tab.key}
+                className="flex-1 px-4 py-2 rounded-md data-[state=active]:bg-primary data-[state=active]:text-white"
+              >
+                {tab.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {/* ...existing tab contents... */}
+          <TabsContent value="trend">
+            <section className="mb-8">
+              <div className="mb-2">
+                <h2 className="text-lg font-semibold">{t('dashboard.monthlyTrend')}</h2>
+              </div>
+              <div className="mb-4">
+                <Filter fields={trendFields} values={trendFilter} onChange={handleFilterChange(setTrendFilter)} />
+              </div>
+              <Card className="border border-border/60">
+                <CardContent className="p-4">
+                  {loadingTrend ? (
+                    <div className="flex items-center space-x-2"><Loader2 className="h-5 w-5 animate-spin" /><span>{t('common.loading')}</span></div>
+                  ) : transactionTrends.length === 0 ? (
+                    <div className="text-muted-foreground">{t('common.noData')}</div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="bg-gray-50">
+                            <TableHead className="text-left font-semibold">Kỳ</TableHead>
+                            <TableHead className="text-right font-semibold">Số tiền</TableHead>
+                            <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {pagedTrends.map((trend, idx) => (
+                            <TableRow key={idx + (trendPage - 1) * trendPageSize}>
+                              <TableCell className="font-medium">{trend.period}</TableCell>
+                              <TableCell className="text-right text-green-700">{formatCurrency(trend.totalAmount)}</TableCell>
+                              <TableCell className="text-right">{trend.transactionCount} {t('common.items')}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                      {/* Pagination */}
+                      {totalTrendPages > 1 && (
+                        <div className="flex justify-center items-center gap-2 mt-3">
+                          <button
+                            className="px-2 py-1 border rounded disabled:opacity-50"
+                            onClick={() => setTrendPage(p => Math.max(1, p - 1))}
+                            disabled={trendPage === 1}
+                          >
+                            &lt;
+                          </button>
+                          <input
+                            type="number"
+                            min={1}
+                            max={totalTrendPages}
+                            className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
+                            value={trendPage}
+                            onChange={e => {
+                              let val = Number(e.target.value);
+                              if (isNaN(val)) val = 1;
+                              if (val < 1) val = 1;
+                              if (val > totalTrendPages) val = totalTrendPages;
+                              setTrendPage(val);
+                            }}
+                          />
+                          <span className="text-sm">/ {totalTrendPages}</span>
+                          <button
+                            className="px-2 py-1 border rounded disabled:opacity-50"
+                            onClick={() => setTrendPage(p => Math.min(totalTrendPages, p + 1))}
+                            disabled={trendPage === totalTrendPages}
+                          >
+                            &gt;
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </section>
+          </TabsContent>
+          <TabsContent value="cashflow">
+            <section className="mb-8">
+              <div className="mb-2">
+                <h2 className="text-lg font-semibold">Thống kê dòng tiền theo loại</h2>
+              </div>
+              <div className="mb-4">
+                <Filter fields={cashFLStatsFields} values={cashFLStatsFilter} onChange={handleFilterChange(setCashFLStatsFilter)} />
+              </div>
+              <Card className="border border-border/60">
+                <CardContent className="p-4">
+                  {loadingCashFlow ? (
+                    <div className="flex items-center space-x-2"><Loader2 className="h-5 w-5 animate-spin" /><span>{t('common.loading')}</span></div>
+                  ) : cashFlowStats.length === 0 ? (
+                    <div className="text-muted-foreground">{t('common.noData')}</div>
+                  ) : (
+                    <>
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="bg-gray-50">
+                            <TableHead className="text-left font-semibold">Tên loại dòng tiền</TableHead>
+                            <TableHead className="text-right font-semibold">Số tiền</TableHead>
+                            <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {pagedCfStats.map(root => [
+                            <TableRow key={root.id}>
+                              <TableCell className="font-medium">
+                                {root.name} <span className="text-xs text-muted-foreground">({root.code})</span>
+                              </TableCell>
+                              <TableCell className="text-right text-blue-700">{formatCurrency(root.totalAmount)}</TableCell>
+                              <TableCell className="text-right">{root.transactionCount} {t('common.items')}</TableCell>
+                            </TableRow>,
+                            ...(root.childrenStats && root.childrenStats.length > 0
+                              ? root.childrenStats.map(child => (
+                                <TableRow key={child.id} className="bg-gray-50">
+                                  <TableCell className="pl-8 font-normal">
+                                     {child.name} <span className="text-xs text-muted-foreground">({child.code})</span>
+                                  </TableCell>
+                                  <TableCell className="text-right text-blue-500">{formatCurrency(child.totalAmount)}</TableCell>
+                                  <TableCell className="text-right">{child.transactionCount} {t('common.items')}</TableCell>
+                                </TableRow>
+                              ))
+                              : [])
+                          ])}
+                        </TableBody>
+                      </Table>
+                      {totalCfStatsPages > 1 && (
+                        <div className="flex justify-center items-center gap-2 mt-3">
+                          <button
+                            className="px-2 py-1 border rounded disabled:opacity-50"
+                            onClick={() => setCfStatsPage(p => Math.max(1, p - 1))}
+                            disabled={cfStatsPage === 1}
+                          >
+                            &lt;
+                          </button>
+                          <input
+                            type="number"
+                            min={1}
+                            max={totalCfStatsPages}
+                            className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
+                            value={cfStatsPage}
+                            onChange={e => {
+                              let val = Number(e.target.value);
+                              if (isNaN(val)) val = 1;
+                              if (val < 1) val = 1;
+                              if (val > totalCfStatsPages) val = totalCfStatsPages;
+                              setCfStatsPage(val);
+                            }}
+                          />
+                          <span className="text-sm">/ {totalCfStatsPages}</span>
+                          <button
+                            className="px-2 py-1 border rounded disabled:opacity-50"
+                            onClick={() => setCfStatsPage(p => Math.min(totalCfStatsPages, p + 1))}
+                            disabled={cfStatsPage === totalCfStatsPages}
+                          >
+                            &gt;
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </section>
+          </TabsContent>
+          <TabsContent value="departments">
+            <section className="mb-8">
+              <div className="mb-2">
+                <h2 className="text-lg font-semibold">Phòng ban nổi bật</h2>
+              </div>
+              <div className="mb-4">
+                <Filter fields={topDepartmentsFields} values={topDepartmentsFilter} onChange={handleFilterChange(setTopDepartmentsFilter)} />
+              </div>
+              <Card className="border border-border/60">
+                <CardContent className="p-4">
+                  {loadingDepartments ? (
+                    <div className="flex items-center space-x-2"><Loader2 className="h-5 w-5 animate-spin" /><span>{t('common.loading')}</span></div>
+                  ) : topDepartments.length === 0 ? (
+                    <div className="text-muted-foreground">{t('common.noData')}</div>
+                  ) : (
+                    <>
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="bg-gray-50">
+                            <TableHead className="text-left font-semibold">Tên phòng ban</TableHead>
+                            <TableHead className="text-right font-semibold">Số tiền</TableHead>
+                            <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
+                            <TableHead className="text-right font-semibold">Trung bình</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {pagedDepartments.map((dept, idx) => (
+                            <TableRow key={idx}>
+                              <TableCell className="font-medium">{dept.name || `Phòng ban #${idx + 1}`}</TableCell>
+                              <TableCell className="text-right text-purple-700">{formatCurrency(dept.totalAmount)}</TableCell>
+                              <TableCell className="text-right">{dept.transactionCount} {t('common.items')}</TableCell>
+                              <TableCell className="text-right">{formatCurrency(dept.averageAmount || 0)}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                      {totalDeptPages > 1 && (
+                        <div className="flex justify-center items-center gap-2 mt-3">
+                          <button
+                            className="px-2 py-1 border rounded disabled:opacity-50"
+                            onClick={() => setDeptPage(p => Math.max(1, p - 1))}
+                            disabled={deptPage === 1}
+                          >
+                            &lt;
+                          </button>
+                          <input
+                            type="number"
+                            min={1}
+                            max={totalDeptPages}
+                            className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
+                            value={deptPage}
+                            onChange={e => {
+                              let val = Number(e.target.value);
+                              if (isNaN(val)) val = 1;
+                              if (val < 1) val = 1;
+                              if (val > totalDeptPages) val = totalDeptPages;
+                              setDeptPage(val);
+                            }}
+                          />
+                          <span className="text-sm">/ {totalDeptPages}</span>
+                          <button
+                            className="px-2 py-1 border rounded disabled:opacity-50"
+                            onClick={() => setDeptPage(p => Math.min(totalDeptPages, p + 1))}
+                            disabled={deptPage === totalDeptPages}
+                          >
+                            &gt;
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </section>
+          </TabsContent>
+          <TabsContent value="budget">
+            <section className="mb-8">
+              <div className="mb-2">
+                <h2 className="text-lg font-semibold">Hiệu suất sử dụng ngân sách</h2>
+              </div>
+              <div className="mb-4">
+                <Filter fields={budgetUtilizationFields} values={budgetUtilizationFilter} onChange={handleFilterChange(setBudgetUtilizationFilter)} />
+              </div>
+              <Card className="border border-border/60 mt-2">
+                <CardContent className="p-4">
+                  {loadingBudget ? (
+                    <div className="flex items-center space-x-2"><Loader2 className="h-5 w-5 animate-spin" /><span>{t('common.loading')}</span></div>
+                  ) : budgetUtilization.length === 0 ? (
+                    <div className="text-muted-foreground">{t('common.noData')}</div>
+                  ) : (
+                    <>
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="bg-gray-50">
+                            <TableHead className="text-left font-semibold">Tên ngân sách</TableHead>
+                            <TableHead className="text-right font-semibold">Số tiền đã chi</TableHead>
+                            <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {pagedBudget.map((item, idx) => (
+                            <TableRow key={idx}>
+                              <TableCell className="font-medium">
+                                {item.Budget ? (
+                                  <>
+                                    {item.Budget.name}
+                                    {item.Budget.code && (
+                                      <span className="ml-2 text-xs text-muted-foreground">({item.Budget.code})</span>
+                                    )}
+                                    {item.Budget.BudgetType && (
+                                      <span className="ml-2 text-xs text-blue-700">{item.Budget.BudgetType.name}</span>
+                                    )}
+                                  </>
+                                ) : 'Tổng chi chưa phân loại'}
+                              </TableCell>
+                              <TableCell className="text-right text-orange-700">{formatCurrency(item.totalSpent)}</TableCell>
+                              <TableCell className="text-right">{item.transactionCount} {t('common.items')}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                      {totalBudgetPages > 1 && (
+                        <div className="flex justify-center items-center gap-2 mt-3">
+                          <button
+                            className="px-2 py-1 border rounded disabled:opacity-50"
+                            onClick={() => setBudgetPage(p => Math.max(1, p - 1))}
+                            disabled={budgetPage === 1}
+                          >
+                            &lt;
+                          </button>
+                          <input
+                            type="number"
+                            min={1}
+                            max={totalBudgetPages}
+                            className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
+                            value={budgetPage}
+                            onChange={e => {
+                              let val = Number(e.target.value);
+                              if (isNaN(val)) val = 1;
+                              if (val < 1) val = 1;
+                              if (val > totalBudgetPages) val = totalBudgetPages;
+                              setBudgetPage(val);
+                            }}
+                          />
+                          <span className="text-sm">/ {totalBudgetPages}</span>
+                          <button
+                            className="px-2 py-1 border rounded disabled:opacity-50"
+                            onClick={() => setBudgetPage(p => Math.min(totalBudgetPages, p + 1))}
+                            disabled={budgetPage === totalBudgetPages}
+                          >
+                            &gt;
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </section>
+          </TabsContent>
+          <TabsContent value="statsByCL">
+            <section className="mb-8">
+              <div className="mb-2">
+                <h2 className="text-lg font-semibold">Thống kê giao dịch theo dòng tiền</h2>
+              </div>
+              <div className="mb-4">
+                <Filter fields={tranStatsByCLFields} values={tranStatsByCLFilter} onChange={handleFilterChange(setTranStatsByCLFilter)} />
+              </div>
+              <Card className="border border-border/60 mt-2">
+                <CardContent className="p-4">
+                  {loadingStatsByCL ? (
+                    <div className="flex items-center space-x-2"><Loader2 className="h-5 w-5 animate-spin" /><span>{t('common.loading')}</span></div>
+                  ) : transactionStatsByCL.length === 0 ? (
+                    <div className="text-muted-foreground">{t('common.noData')}</div>
+                  ) : (
+                    <>
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="bg-gray-50">
+                            <TableHead className="text-left font-semibold">Tên dòng tiền</TableHead>
+                            <TableHead className="text-left font-semibold">Mã</TableHead>
+                            <TableHead className="text-left font-semibold">Phòng ban</TableHead>
+                            <TableHead className="text-right font-semibold">Số tiền</TableHead>
+                            <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
+                            <TableHead className="text-right font-semibold">Trung bình</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {pagedStatsByCL.map((root, idx) => [
+                            // Root row
+                            <TableRow key={`root-${root.id || idx}`}>
+                              <TableCell className="font-medium">{root.name}</TableCell>
+                              <TableCell>{root.code}</TableCell>
+                              <TableCell>-</TableCell>
+                              <TableCell className="text-right text-teal-700">{formatCurrency(root.totalAmount)}</TableCell>
+                              <TableCell className="text-right">{root.transactionCount} {t('common.items')}</TableCell>
+                              <TableCell className="text-right">{formatCurrency(root.averageAmount || 0)}</TableCell>
+                            </TableRow>,
+                            // ChildrenStats rows
+                            ...(root.childrenStats && root.childrenStats.length > 0
+                              ? root.childrenStats.flatMap(child => [
+                                <TableRow key={`child-${child.id}`} className="bg-gray-50">
+                                  <TableCell className="pl-8 font-normal"> {child.name}</TableCell>
+                                  <TableCell>{child.code}</TableCell>
+                                  <TableCell>-</TableCell>
+                                  <TableCell className="text-right text-teal-500">{formatCurrency(child.totalAmount)}</TableCell>
+                                  <TableCell className="text-right">{child.transactionCount} {t('common.items')}</TableCell>
+                                  <TableCell className="text-right">{formatCurrency(child.averageAmount || 0)}</TableCell>
+                                </TableRow>,
+                                ...(child.cashFlows && child.cashFlows.length > 0
+                                  ? child.cashFlows.map((cf, cfIdx) => (
+                                    <TableRow key={`childcf-${child.id}-${cfIdx}`} className="bg-gray-100">
+                                      <TableCell className="pl-16 font-normal">&nbsp;&nbsp;&nbsp;• {cf.CashFlow?.name}</TableCell>
+                                      <TableCell>{cf.CashFlow?.code}</TableCell>
+                                      <TableCell>{cf.CashFlow?.Department?.name || '-'}</TableCell>
+                                      <TableCell className="text-right">{formatCurrency(cf.totalAmount)}</TableCell>
+                                      <TableCell className="text-right">{cf.transactionCount} {t('common.items')}</TableCell>
+                                      <TableCell className="text-right">{formatCurrency(cf.averageAmount || 0)}</TableCell>
+                                    </TableRow>
+                                  ))
+                                  : [])
+                              ])
+                              : []),
+                            // Root -> cashFlows
+                            ...(root.cashFlows && root.cashFlows.length > 0
+                              ? root.cashFlows.map((cf, cfIdx) => (
+                                <TableRow key={`rootcf-${root.id || idx}-${cfIdx}`} className="bg-gray-100">
+                                  <TableCell className="pl-8 font-normal">• {cf.CashFlow?.name}</TableCell>
+                                  <TableCell>{cf.CashFlow?.code}</TableCell>
+                                  <TableCell>{cf.CashFlow?.Department?.name || '-'}</TableCell>
+                                  <TableCell className="text-right">{formatCurrency(cf.totalAmount)}</TableCell>
+                                  <TableCell className="text-right">{cf.transactionCount} {t('common.items')}</TableCell>
+                                  <TableCell className="text-right">{formatCurrency(cf.averageAmount || 0)}</TableCell>
+                                </TableRow>
+                              ))
+                              : [])
+                          ])}
+                        </TableBody>
+                      </Table>
+                      {totalStatsByCLPages > 1 && (
+                        <div className="flex justify-center items-center gap-2 mt-3">
+                          <button
+                            className="px-2 py-1 border rounded disabled:opacity-50"
+                            onClick={() => setStatsByCLPage(p => Math.max(1, p - 1))}
+                            disabled={statsByCLPage === 1}
+                          >
+                            &lt;
+                          </button>
+                          <input
+                            type="number"
+                            min={1}
+                            max={totalStatsByCLPages}
+                            className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
+                            value={statsByCLPage}
+                            onChange={e => {
+                              let val = Number(e.target.value);
+                              if (isNaN(val)) val = 1;
+                              if (val < 1) val = 1;
+                              if (val > totalStatsByCLPages) val = totalStatsByCLPages;
+                              setStatsByCLPage(val);
+                            }}
+                          />
+                          <span className="text-sm">/ {totalStatsByCLPages}</span>
+                          <button
+                            className="px-2 py-1 border rounded disabled:opacity-50"
+                            onClick={() => setStatsByCLPage(p => Math.min(totalStatsByCLPages, p + 1))}
+                            disabled={statsByCLPage === totalStatsByCLPages}
+                          >
+                            &gt;
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </section>
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
   );

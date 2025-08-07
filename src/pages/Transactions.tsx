@@ -70,7 +70,7 @@ const Transactions = () => {
       const params: any = {
         page,
         limit: 10,
-        search: search || undefined,
+        search: search,
       };
 
       // Add filters
@@ -383,7 +383,7 @@ const Transactions = () => {
                   <SelectValue placeholder="Tất cả dòng tiền" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Tất cả dòng tiền</SelectItem>
+                  {/* <SelectItem value="All">Tất cả dòng tiền</SelectItem> */}
                   {cashFlows.map((cashFlow) => (
                     <SelectItem key={cashFlow.id} value={cashFlow.id.toString()}>
                       {cashFlow.name}
@@ -399,7 +399,7 @@ const Transactions = () => {
                   <SelectValue placeholder="Tất cả ngân sách" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Tất cả ngân sách</SelectItem>
+                  {/* <SelectItem value="">Tất cả ngân sách</SelectItem> */}
                   {budgets.map((budget) => (
                     <SelectItem key={budget.id} value={budget.id.toString()}>
                       {budget.name}
