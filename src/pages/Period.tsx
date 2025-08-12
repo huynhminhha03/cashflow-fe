@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Edit, Trash2, Calendar } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Calendar, Eye, TrendingUp, TrendingDown } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,9 +30,12 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { 
   PeriodService, 
-  type Period 
+  type Period,
+  type PeriodPerformanceResponse,
+  type PerformanceData 
 } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
@@ -45,7 +48,11 @@ const Periods = () => {
   const [totalPages, setTotalPages] = useState(0);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isPerformanceDialogOpen, setIsPerformanceDialogOpen] = useState(false);
   const [editingPeriod, setEditingPeriod] = useState<Period | null>(null);
+  const [selectedPeriod, setSelectedPeriod] = useState<Period | null>(null);
+  const [performanceData, setPerformanceData] = useState<PeriodPerformanceResponse | null>(null);
+  const [loadingPerformance, setLoadingPerformance] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
     start_date: '',
@@ -87,6 +94,30 @@ const Periods = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const fetchPerformanceData = async (periodId: number) => {
+    try {
+      setLoadingPerformance(true);
+      const response = await PeriodService.getPerformance(periodId);
+      if (response.success) {
+        setPerformanceData(response.data);
+      }
+    } catch (error) {
+      toast({
+        title: "Lỗi",
+        description: "Không thể tải dữ liệu hiệu suất",
+        variant: "destructive",
+      });
+    } finally {
+      setLoadingPerformance(false);
+    }
+  };
+
+  const handleViewPerformance = (period: Period) => {
+    setSelectedPeriod(period);
+    setIsPerformanceDialogOpen(true);
+    fetchPerformanceData(period.id);
   };
 
   // Fetch periods when page changes
@@ -272,6 +303,31 @@ const Periods = () => {
     return `${diffDays} ngày`;
   };
 
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('vi-VN', {
+      style: 'currency',
+      currency: 'VND',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  };
+
+  const formatPercentage = (percentage: number) => {
+    return `${percentage.toFixed(2)}%`;
+  };
+
+  const getVarianceColor = (variance: number) => {
+    if (variance > 0) return 'text-green-600';
+    if (variance < 0) return 'text-red-600';
+    return 'text-gray-600';
+  };
+
+  const getAchievementColor = (rate: number) => {
+    if (rate >= 80) return 'bg-green-100 text-green-800';
+    if (rate >= 50) return 'bg-yellow-100 text-yellow-800';
+    return 'bg-red-100 text-red-800';
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -341,6 +397,156 @@ const Periods = () => {
           </DialogContent>
         </Dialog>
       </div>
+
+      {/* Performance Dialog */}
+      <Dialog open={isPerformanceDialogOpen} onOpenChange={setIsPerformanceDialogOpen}>
+        <DialogContent className="sm:max-w-6xl max-h-[90vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <TrendingUp className="h-5 w-5" />
+              Hiệu suất thực hiện - {selectedPeriod?.name}
+            </DialogTitle>
+            <DialogDescription>
+              Thống kê hiệu suất thực hiện mục tiêu từ {selectedPeriod && new Date(selectedPeriod.start_date).toLocaleDateString('vi-VN')} 
+              đến {selectedPeriod && new Date(selectedPeriod.end_date).toLocaleDateString('vi-VN')}
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="flex-1 overflow-auto">
+            {loadingPerformance ? (
+              <div className="text-center py-8">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
+                <p className="text-muted-foreground mt-2">Đang tải dữ liệu hiệu suất...</p>
+              </div>
+            ) : performanceData ? (
+              <div className="space-y-6">
+                {/* Summary Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <Card>
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium text-muted-foreground">Tổng mục tiêu</p>
+                          <p className="text-2xl font-bold">{formatCurrency(performanceData.summary.total_target)}</p>
+                        </div>
+                        <TrendingUp className="h-8 w-8 text-blue-500" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                  
+                  <Card>
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium text-muted-foreground">Thực hiện</p>
+                          <p className="text-2xl font-bold">{formatCurrency(performanceData.summary.total_actual)}</p>
+                        </div>
+                        <TrendingUp className="h-8 w-8 text-green-500" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                  
+                  <Card>
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium text-muted-foreground">Chênh lệch</p>
+                          <p className={`text-2xl font-bold ${getVarianceColor(performanceData.summary.total_variance)}`}>
+                            {formatCurrency(performanceData.summary.total_variance)}
+                          </p>
+                        </div>
+                        {performanceData.summary.total_variance >= 0 ? 
+                          <TrendingUp className="h-8 w-8 text-green-500" /> : 
+                          <TrendingDown className="h-8 w-8 text-red-500" />
+                        }
+                      </div>
+                    </CardContent>
+                  </Card>
+                  
+                  <Card>
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium text-muted-foreground">Tỷ lệ đạt được</p>
+                          <p className="text-2xl font-bold">{formatPercentage(performanceData.summary.overall_achievement_rate)}</p>
+                        </div>
+                        <div className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getAchievementColor(performanceData.summary.overall_achievement_rate)}`}>
+                          {performanceData.summary.overall_achievement_rate >= 80 ? 'Tốt' : 
+                           performanceData.summary.overall_achievement_rate >= 50 ? 'Trung bình' : 'Cần cải thiện'}
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Performance Table */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Chi tiết hiệu suất theo từng dòng tiền</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <ScrollArea className="h-96">
+                      <Table>
+                        <TableHeader className="sticky top-0 bg-background">
+                          <TableRow>
+                            <TableHead className="w-48">Loại dòng tiền</TableHead>
+                            <TableHead>Mã</TableHead>
+                            <TableHead className="text-right">Mục tiêu</TableHead>
+                            <TableHead className="text-right">Thực hiện</TableHead>
+                            <TableHead className="text-right">Chênh lệch</TableHead>
+                            <TableHead className="text-right">% Chênh lệch</TableHead>
+                            <TableHead className="text-right">Tỷ lệ đạt</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {performanceData.performance.map((item) => (
+                            <TableRow key={item.cashflow_type.id}>
+                              <TableCell className="font-medium">
+                                <div className="flex items-center gap-1">
+                                  {item.cashflow_type.parentId && <span className="text-muted-foreground">↳</span>}
+                                  <span className={item.cashflow_type.parentId ? 'text-sm' : 'font-semibold'}>
+                                    {item.cashflow_type.name}
+                                  </span>
+                                </div>
+                              </TableCell>
+                              <TableCell>
+                                <span className="inline-flex items-center px-2 py-1 rounded text-xs font-mono bg-gray-100 text-gray-800">
+                                  {item.cashflow_type.code}
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-right font-mono">
+                                {formatCurrency(item.target_amount)}
+                              </TableCell>
+                              <TableCell className="text-right font-mono">
+                                {formatCurrency(item.actual_amount)}
+                              </TableCell>
+                              <TableCell className={`text-right font-mono ${getVarianceColor(item.variance)}`}>
+                                {formatCurrency(item.variance)}
+                              </TableCell>
+                              <TableCell className={`text-right font-mono ${getVarianceColor(item.variance_percentage)}`}>
+                                {formatPercentage(item.variance_percentage)}
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getAchievementColor(item.achievement_rate)}`}>
+                                  {formatPercentage(item.achievement_rate)}
+                                </span>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </ScrollArea>
+                  </CardContent>
+                </Card>
+              </div>
+            ) : (
+              <div className="text-center py-8">
+                <p className="text-muted-foreground">Không có dữ liệu hiệu suất</p>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Card>
         <CardHeader>
@@ -412,6 +618,14 @@ const Periods = () => {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleViewPerformance(period)}
+                            title="Xem hiệu suất"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
                           <Button
                             variant="outline"
                             size="sm"

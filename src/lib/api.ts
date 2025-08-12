@@ -411,6 +411,29 @@ export interface Period {
   updatedAt: string;
 }
 
+export interface PerformanceData {
+  cashflow_type: CashFlowType;
+  target_amount: number;
+  actual_amount: number;
+  variance: number;
+  variance_percentage: number;
+  achievement_rate: number;
+}
+
+export interface PerformanceSummary {
+  total_target: number;
+  total_actual: number;
+  total_variance: number;
+  total_variance_percentage: number;
+  overall_achievement_rate: number;
+}
+
+export interface PeriodPerformanceResponse {
+  period: Period;
+  performance: PerformanceData[];
+  summary: PerformanceSummary;
+}
+
 export class PeriodService {
   static async getAll(params?: {
     page?: number;
@@ -442,6 +465,10 @@ export class PeriodService {
 
   static async delete(id: number) {
     return apiClient.delete<ApiResponse<void>>(`/api/periods/${id}`);
+  }
+
+  static async getPerformance(id: number) {
+    return apiClient.get<ApiResponse<PeriodPerformanceResponse>>(`/api/cashflow-type-targets/period/${id}/performance`);
   }
 }
 
