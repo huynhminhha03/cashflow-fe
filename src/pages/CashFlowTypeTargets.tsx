@@ -3,13 +3,13 @@ import { Plus, Search, Edit, Trash2, Target, Filter } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
 } from '@/components/ui/table';
 import {
   Dialog,
@@ -37,7 +37,7 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination';
-import { 
+import {
   CashFlowTypeTargetService,
   CashFlowTypeService,
   PeriodService,
@@ -48,6 +48,9 @@ import {
 import { useToast } from '@/hooks/use-toast';
 
 const CashFlowTypeTargets = () => {
+
+  // State cho hiển thị số tiền đã format
+  const [targetAmountDisplay, setTargetAmountDisplay] = useState('');
   const [targets, setTargets] = useState<CashFlowTypeTarget[]>([]);
   const [cashFlowTypes, setCashFlowTypes] = useState<CashFlowType[]>([]);
   const [periods, setPeriods] = useState<Period[]>([]);
@@ -69,6 +72,15 @@ const CashFlowTypeTargets = () => {
     target_amount: '',
   });
   const { toast } = useToast();
+
+  // Khi mở dialog, đồng bộ lại giá trị hiển thị
+  useEffect(() => {
+    setTargetAmountDisplay(
+      formData.target_amount
+        ? formData.target_amount.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+        : ''
+    );
+  }, [formData.target_amount, isDialogOpen]);
 
   const fetchTargets = async () => {
     try {
@@ -165,7 +177,7 @@ const CashFlowTypeTargets = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
       const submitData = {
         cash_flow_type_id: parseInt(formData.cash_flow_type_id),
@@ -190,7 +202,7 @@ const CashFlowTypeTargets = () => {
           });
         }
       }
-      
+
       setIsDialogOpen(false);
       setEditingTarget(null);
       setFormData({
@@ -215,12 +227,18 @@ const CashFlowTypeTargets = () => {
       period_id: target.period_id.toString(),
       target_amount: target.target_amount,
     });
+    // Format lại số tiền hiển thị
+    setTargetAmountDisplay(
+      target.target_amount
+        ? target.target_amount.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+        : ''
+    );
     setIsDialogOpen(true);
   };
 
   const handleDelete = async (id: number) => {
     if (!confirm('Bạn có chắc chắn muốn xóa mục tiêu dòng tiền này?')) return;
-    
+
     try {
       const response = await CashFlowTypeTargetService.delete(id);
       if (response.success) {
@@ -246,6 +264,7 @@ const CashFlowTypeTargets = () => {
       period_id: '',
       target_amount: '',
     });
+    setTargetAmountDisplay('');
   };
 
   const clearFilters = () => {
@@ -270,8 +289,8 @@ const CashFlowTypeTargets = () => {
     if (startPage > 1) {
       items.push(
         <PaginationItem key={1}>
-          <PaginationLink 
-            onClick={() => handlePageChange(1)} 
+          <PaginationLink
+            onClick={() => handlePageChange(1)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             1
@@ -295,8 +314,8 @@ const CashFlowTypeTargets = () => {
             isActive={i === page}
             className={`
               cursor-pointer transition-all duration-200
-              ${i === page 
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm' 
+              ${i === page
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm'
                 : 'hover:bg-primary/10 hover:text-primary'
               }
             `}
@@ -317,8 +336,8 @@ const CashFlowTypeTargets = () => {
       }
       items.push(
         <PaginationItem key={totalPages}>
-          <PaginationLink 
-            onClick={() => handlePageChange(totalPages)} 
+          <PaginationLink
+            onClick={() => handlePageChange(totalPages)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             {totalPages}
@@ -329,6 +348,14 @@ const CashFlowTypeTargets = () => {
 
     return items;
   };
+  // Khi mở dialog, đồng bộ lại giá trị hiển thị
+  useEffect(() => {
+    setTargetAmountDisplay(
+      formData.target_amount
+        ? formData.target_amount.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+        : ''
+    );
+  }, [formData.target_amount, isDialogOpen]);
 
   const formatCurrency = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
@@ -361,8 +388,8 @@ const CashFlowTypeTargets = () => {
                   {editingTarget ? 'Sửa mục tiêu dòng tiền' : 'Thêm mục tiêu dòng tiền mới'}
                 </DialogTitle>
                 <DialogDescription>
-                  {editingTarget 
-                    ? 'Cập nhật thông tin mục tiêu dòng tiền' 
+                  {editingTarget
+                    ? 'Cập nhật thông tin mục tiêu dòng tiền'
                     : 'Nhập thông tin để tạo mục tiêu dòng tiền mới'}
                 </DialogDescription>
               </DialogHeader>
@@ -389,11 +416,13 @@ const CashFlowTypeTargets = () => {
                       <SelectValue placeholder="Chọn kỳ báo cáo" />
                     </SelectTrigger>
                     <SelectContent>
-                      {periods.map((period) => (
-                        <SelectItem key={period.id} value={period.id.toString()}>
-                          {period.name}
-                        </SelectItem>
-                      ))}
+                      <div className="max-h-60 overflow-y-auto">
+                        {periods.map((period) => (
+                          <SelectItem key={period.id} value={period.id.toString()}>
+                            {period.name}
+                          </SelectItem>
+                        ))}
+                      </div>
                     </SelectContent>
                   </Select>
                 </div>
@@ -401,14 +430,22 @@ const CashFlowTypeTargets = () => {
                   <Label htmlFor="target_amount">Số tiền mục tiêu</Label>
                   <Input
                     id="target_amount"
-                    type="number"
-                    step="0.01"
-                    value={formData.target_amount}
-                    onChange={(e) => setFormData({ ...formData, target_amount: e.target.value })}
+                    type="text"
+                    inputMode="numeric"
+                    value={targetAmountDisplay}
+                    onChange={e => {
+                      // Chỉ lấy số, bỏ ký tự khác
+                      let raw = e.target.value.replace(/\D/g, '');
+                      // Format kiểu 1,000,000
+                      let formatted = raw.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+                      setTargetAmountDisplay(formatted);
+                      setFormData({ ...formData, target_amount: raw });
+                    }}
                     placeholder="Nhập số tiền mục tiêu"
                     required
                   />
                 </div>
+
               </div>
               <DialogFooter>
                 <Button type="submit">
@@ -452,11 +489,13 @@ const CashFlowTypeTargets = () => {
                   <SelectValue placeholder="Tất cả kỳ báo cáo" />
                 </SelectTrigger>
                 <SelectContent>
-                  {periods.map((period) => (
-                    <SelectItem key={period.id} value={period.id.toString()}>
-                      {period.name}
-                    </SelectItem>
-                  ))}
+                  <div className="max-h-60 overflow-y-auto">
+                    {periods.map((period) => (
+                      <SelectItem key={period.id} value={period.id.toString()}>
+                        {period.name}
+                      </SelectItem>
+                    ))}
+                  </div>
                 </SelectContent>
               </Select>
             </div>
@@ -531,7 +570,7 @@ const CashFlowTypeTargets = () => {
                         <div>
                           <div className="font-medium">{target.Period?.name || 'N/A'}</div>
                           <div className="text-sm text-muted-foreground">
-                            {target.Period?.start_date && target.Period?.end_date && 
+                            {target.Period?.start_date && target.Period?.end_date &&
                               `${new Date(target.Period.start_date).toLocaleDateString('vi-VN')} - ${new Date(target.Period.end_date).toLocaleDateString('vi-VN')}`
                             }
                           </div>
@@ -569,24 +608,24 @@ const CashFlowTypeTargets = () => {
               </TableBody>
             </Table>
           )}
-          
+
           {totalPages > 1 && (
             <>
               {/* Divider */}
               <div className="border-t border-border/50 mt-6"></div>
-              
+
               <div className="mt-6 space-y-4">
                 {/* Pagination Controls */}
                 <div className="flex justify-center">
                   <Pagination>
                     <PaginationContent className="gap-1">
                       <PaginationItem>
-                        <PaginationPrevious 
+                        <PaginationPrevious
                           onClick={() => handlePageChange(page - 1)}
                           className={`
                             transition-all duration-200 
-                            ${page === 1 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === 1
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -594,12 +633,12 @@ const CashFlowTypeTargets = () => {
                       </PaginationItem>
                       {renderPaginationItems()}
                       <PaginationItem>
-                        <PaginationNext 
+                        <PaginationNext
                           onClick={() => handlePageChange(page + 1)}
                           className={`
                             transition-all duration-200
-                            ${page === totalPages 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === totalPages
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -608,7 +647,7 @@ const CashFlowTypeTargets = () => {
                     </PaginationContent>
                   </Pagination>
                 </div>
-                
+
                 {/* Pagination Info */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
                   <div className="text-sm text-muted-foreground">
