@@ -3,13 +3,13 @@ import { Plus, Search, Edit, Trash2, Building2 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
 } from '@/components/ui/table';
 import {
   Dialog,
@@ -88,23 +88,20 @@ const Departments = () => {
     }
   };
 
-  useEffect(() => {
-    fetchDepartments();
-  }, [page]);
 
   // Debounce search effect
   useEffect(() => {
     const timer = setTimeout(() => {
-      setPage(1); // Reset to first page when searching
+      setPage(page); // Reset to first page when searching
       fetchDepartments();
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, page]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
       if (editingDepartment) {
         const response = await DepartmentService.update(editingDepartment.id, formData);
@@ -123,7 +120,7 @@ const Departments = () => {
           });
         }
       }
-      
+
       setIsDialogOpen(false);
       setEditingDepartment(null);
       setFormData({
@@ -157,7 +154,7 @@ const Departments = () => {
 
   const handleDelete = async (id: number) => {
     if (!confirm('Bạn có chắc chắn muốn xóa phòng ban này?')) return;
-    
+
     try {
       const response = await DepartmentService.delete(id);
       if (response.success) {
@@ -202,8 +199,8 @@ const Departments = () => {
     if (startPage > 1) {
       items.push(
         <PaginationItem key={1}>
-          <PaginationLink 
-            onClick={() => handlePageChange(1)} 
+          <PaginationLink
+            onClick={() => handlePageChange(1)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             1
@@ -227,8 +224,8 @@ const Departments = () => {
             isActive={i === page}
             className={`
               cursor-pointer transition-all duration-200
-              ${i === page 
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm' 
+              ${i === page
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm'
                 : 'hover:bg-primary/10 hover:text-primary'
               }
             `}
@@ -249,8 +246,8 @@ const Departments = () => {
       }
       items.push(
         <PaginationItem key={totalPages}>
-          <PaginationLink 
-            onClick={() => handlePageChange(totalPages)} 
+          <PaginationLink
+            onClick={() => handlePageChange(totalPages)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             {totalPages}
@@ -285,8 +282,8 @@ const Departments = () => {
                   {editingDepartment ? 'Sửa phòng ban' : 'Thêm phòng ban mới'}
                 </DialogTitle>
                 <DialogDescription>
-                  {editingDepartment 
-                    ? 'Cập nhật thông tin phòng ban' 
+                  {editingDepartment
+                    ? 'Cập nhật thông tin phòng ban'
                     : 'Nhập thông tin để tạo phòng ban mới'}
                 </DialogDescription>
               </DialogHeader>
@@ -434,24 +431,24 @@ const Departments = () => {
               </TableBody>
             </Table>
           )}
-          
+
           {totalPages > 1 && (
             <>
               {/* Divider */}
               <div className="border-t border-border/50 mt-6"></div>
-              
+
               <div className="mt-6 space-y-4">
                 {/* Pagination Controls */}
                 <div className="flex justify-center">
                   <Pagination>
                     <PaginationContent className="gap-1">
                       <PaginationItem>
-                        <PaginationPrevious 
+                        <PaginationPrevious
                           onClick={() => handlePageChange(page - 1)}
                           className={`
                             transition-all duration-200 
-                            ${page === 1 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === 1
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -459,12 +456,12 @@ const Departments = () => {
                       </PaginationItem>
                       {renderPaginationItems()}
                       <PaginationItem>
-                        <PaginationNext 
+                        <PaginationNext
                           onClick={() => handlePageChange(page + 1)}
                           className={`
                             transition-all duration-200
-                            ${page === totalPages 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === totalPages
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -473,7 +470,7 @@ const Departments = () => {
                     </PaginationContent>
                   </Pagination>
                 </div>
-                
+
                 {/* Pagination Info */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
                   <div className="text-sm text-muted-foreground">

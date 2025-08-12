@@ -128,25 +128,18 @@ const CashFlows = () => {
   };
 
   // Fetch cash flows when page changes
-  useEffect(() => {
-    fetchCashFlows();
-  }, [page]);
+ 
 
   // Debounce search effect - chỉ gọi khi search thay đổi
   useEffect(() => {
-    if (search === '') {
-      setPage(1);
-      fetchCashFlows();
-      return;
-    }
-
+    
     const timer = setTimeout(() => {
-      setPage(1); // Reset to first page when searching
+      setPage(page); // Reset to first page when searching
       fetchCashFlows();
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, page]);
 
   // Fetch reference data chỉ 1 lần khi component mount
   useEffect(() => {
