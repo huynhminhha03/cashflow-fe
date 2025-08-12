@@ -29,6 +29,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination';
 import { BudgetService, BudgetTypeService, type Budget, type BudgetType } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
@@ -40,6 +49,8 @@ const Budgets = () => {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState<Budget | null>(null);
   const [formData, setFormData] = useState({
@@ -47,6 +58,7 @@ const Budgets = () => {
     code: '',
     budget_type_id: '',
     department_id: '',
+    target_report: 'expense',
   });
   const { toast } = useToast();
 
@@ -55,15 +67,24 @@ const Budgets = () => {
       setLoading(true);
       const response = await BudgetService.getAll({
         page,
-        limit: 10,
+        limit: itemsPerPage,
+        search: search || undefined,
       });
 
       if (response.success) {
         const budgetData = response.data.budgets || response.data.budget;
         setBudgets(Array.isArray(budgetData) ? budgetData : []);
         const pagination = response.data.pagination;
-        if (pagination && typeof pagination === 'object' && 'totalItems' in pagination) {
-          setTotal(pagination.totalItems);
+        if (pagination && typeof pagination === 'object') {
+          if ('totalItems' in pagination) {
+            setTotal(pagination.totalItems);
+          }
+          if ('totalPages' in pagination) {
+            setTotalPages(pagination.totalPages);
+          }
+          if ('itemsPerPage' in pagination) {
+            setItemsPerPage(pagination.itemsPerPage);
+          }
         }
       }
     } catch (error) {
@@ -100,12 +121,31 @@ const Budgets = () => {
     }
   };
 
+  // Fetch budgets when page or search changes
   useEffect(() => {
     fetchBudgets();
-  }, [page, search]);
+  }, [page]);
 
+  // Debounce search effect - chỉ gọi khi search thay đổi
+  useEffect(() => {
+    if (search === '') {
+      setPage(1);
+      fetchBudgets();
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setPage(1); // Reset to first page when searching
+      fetchBudgets();
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Fetch reference data chỉ 1 lần khi component mount
   useEffect(() => {
     fetchBudgetTypes();
+    fetchDepartments();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -116,6 +156,7 @@ const Budgets = () => {
         ...formData,
         budget_type_id: parseInt(formData.budget_type_id),
         department_id:  parseInt(formData.department_id),
+        target_report: formData.target_report as 'expense' | 'revenue',
       };
 
       if (editingBudget) {
@@ -143,6 +184,7 @@ const Budgets = () => {
         code: '',
         budget_type_id: '',
         department_id: '',
+        target_report: 'expense',
       });
       fetchBudgets();
     } catch (error) {
@@ -161,6 +203,7 @@ const Budgets = () => {
       code: budget.code,
       budget_type_id: budget.budget_type_id.toString(),
       department_id: budget.department_id ? budget.department_id.toString() : '',
+      target_report: budget.target_report,
     });
     setIsDialogOpen(true);
   };
@@ -193,7 +236,83 @@ const Budgets = () => {
       code: '',
       budget_type_id: '',
       department_id: '',
+      target_report: 'expense',
     });
+  };
+
+  const handlePageChange = (newPage: number) => {
+    if (newPage >= 1 && newPage <= totalPages) {
+      setPage(newPage);
+    }
+  };
+
+  const renderPaginationItems = () => {
+    const items = [];
+    const maxVisiblePages = 5;
+    const startPage = Math.max(1, page - Math.floor(maxVisiblePages / 2));
+    const endPage = Math.min(totalPages, startPage + maxVisiblePages - 1);
+
+    if (startPage > 1) {
+      items.push(
+        <PaginationItem key={1}>
+          <PaginationLink 
+            onClick={() => handlePageChange(1)} 
+            className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
+          >
+            1
+          </PaginationLink>
+        </PaginationItem>
+      );
+      if (startPage > 2) {
+        items.push(
+          <PaginationItem key="ellipsis-start">
+            <PaginationEllipsis className="text-muted-foreground" />
+          </PaginationItem>
+        );
+      }
+    }
+
+    for (let i = startPage; i <= endPage; i++) {
+      items.push(
+        <PaginationItem key={i}>
+          <PaginationLink
+            onClick={() => handlePageChange(i)}
+            isActive={i === page}
+            className={`
+              cursor-pointer transition-all duration-200
+              ${i === page 
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm' 
+                : 'hover:bg-primary/10 hover:text-primary'
+              }
+            `}
+          >
+            {i}
+          </PaginationLink>
+        </PaginationItem>
+      );
+    }
+
+    if (endPage < totalPages) {
+      if (endPage < totalPages - 1) {
+        items.push(
+          <PaginationItem key="ellipsis-end">
+            <PaginationEllipsis className="text-muted-foreground" />
+          </PaginationItem>
+        );
+      }
+      items.push(
+        <PaginationItem key={totalPages}>
+          <PaginationLink 
+            onClick={() => handlePageChange(totalPages)} 
+            className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
+          >
+            {totalPages}
+          </PaginationLink>
+        </PaginationItem>
+      );
+    }
+
+    return items;
   };
 
   return (
@@ -260,6 +379,18 @@ const Budgets = () => {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="target_report">Báo cáo mục tiêu</Label>
+                  <Select value={formData.target_report} onValueChange={(value) => setFormData({ ...formData, target_report: value })}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Chọn báo cáo mục tiêu" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="revenue">Doanh thu</SelectItem>
+                      <SelectItem value="expense">Chi phí</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <DialogFooter>
                 <Button type="submit">
@@ -306,6 +437,7 @@ const Budgets = () => {
                   <TableHead>Tên ngân sách</TableHead>
                   <TableHead>Mã ngân sách</TableHead>
                   <TableHead>Loại ngân sách</TableHead>
+                  <TableHead>Báo cáo mục tiêu</TableHead>
                   <TableHead>Ngày tạo</TableHead>
                   <TableHead className="text-right">Thao tác</TableHead>
                 </TableRow>
@@ -313,7 +445,7 @@ const Budgets = () => {
               <TableBody>
                 {budgets.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8">
+                    <TableCell colSpan={6} className="text-center py-8">
                       <div className="flex flex-col items-center gap-2">
                         <TrendingUp className="h-8 w-8 text-muted-foreground" />
                         <p className="text-muted-foreground">Không có ngân sách nào</p>
@@ -327,7 +459,13 @@ const Budgets = () => {
                       <TableCell>{budget.code}</TableCell>
                       <TableCell>{budget.BudgetType?.name || 'N/A'}</TableCell>
                       <TableCell>
-                        {departments.find((d) => d.id === budget.department_id)?.name || 'N/A'}
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                          budget.target_report === 'revenue' 
+                            ? 'bg-green-100 text-green-800' 
+                            : 'bg-red-100 text-red-800'
+                        }`}>
+                          {budget.target_report === 'revenue' ? 'Doanh thu' : 'Chi phí'}
+                        </span>
                       </TableCell>
                       <TableCell>
                         {new Date(budget.createdAt).toLocaleDateString('vi-VN')}
@@ -355,6 +493,58 @@ const Budgets = () => {
                 )}
               </TableBody>
             </Table>
+          )}
+          
+          {!loading && budgets.length > 0 && (
+            <>
+              {/* Separator */}
+              <div className="border-t border-border/40 my-6"></div>
+              
+              <div className="mt-6 space-y-4">
+                {/* Pagination Controls */}
+                <div className="flex justify-center">
+                  <Pagination>
+                    <PaginationContent className="gap-1">
+                      <PaginationItem>
+                        <PaginationPrevious 
+                          onClick={() => handlePageChange(page - 1)}
+                          className={`
+                            transition-all duration-200 
+                            ${page === 1 
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                              : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
+                            }
+                          `}
+                        />
+                      </PaginationItem>
+                      {renderPaginationItems()}
+                      <PaginationItem>
+                        <PaginationNext 
+                          onClick={() => handlePageChange(page + 1)}
+                          className={`
+                            transition-all duration-200
+                            ${page === totalPages 
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                              : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
+                            }
+                          `}
+                        />
+                      </PaginationItem>
+                    </PaginationContent>
+                  </Pagination>
+                </div>
+                
+                {/* Pagination Info */}
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
+                  <div className="text-sm text-muted-foreground">
+                    Hiển thị <span className="font-medium text-foreground">{budgets.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> ngân sách
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    Trang <span className="font-medium text-foreground">{page}</span> / <span className="font-medium text-foreground">{totalPages}</span>
+                  </div>
+                </div>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

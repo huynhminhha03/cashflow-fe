@@ -35,10 +35,12 @@ export const vi = {
     'nav.budgets': 'Ngân sách',
     'nav.cashFlowTypes': 'Loại dòng tiền',
     'nav.cashFlows': 'Dòng tiền',
+    'nav.periods': 'Kỳ mục tiêu',
     'nav.transactions': 'Giao dịch',
     'nav.reports': 'Báo cáo',
     'nav.settings': 'Cài đặt',
     'nav.logout': 'Đăng xuất',
+    'nav.cashFlowTypeTargets': 'Mục tiêu loại dòng tiền',
 
     // Authentication
     'auth.login': 'Đăng nhập',

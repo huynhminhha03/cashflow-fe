@@ -21,6 +21,15 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination';
 import { DepartmentService, type Department } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
@@ -30,6 +39,8 @@ const Departments = () => {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingDepartment, setEditingDepartment] = useState<Department | null>(null);
   const [formData, setFormData] = useState({
@@ -46,16 +57,24 @@ const Departments = () => {
       setLoading(true);
       const response = await DepartmentService.getAll({
         page,
-        limit: 10,
-        
+        limit: itemsPerPage,
+        search: search || undefined,
       });
 
       if (response.success) {
         const departmentData = response.data.departments || response.data.department;
         setDepartments(Array.isArray(departmentData) ? departmentData : []);
         const pagination = response.data.pagination;
-        if (pagination && typeof pagination === 'object' && 'totalItems' in pagination) {
-          setTotal(pagination.totalItems);
+        if (pagination && typeof pagination === 'object') {
+          if ('totalItems' in pagination) {
+            setTotal(pagination.totalItems);
+          }
+          if ('totalPages' in pagination) {
+            setTotalPages(pagination.totalPages);
+          }
+          if ('itemsPerPage' in pagination) {
+            setItemsPerPage(pagination.itemsPerPage);
+          }
         }
       }
     } catch (error) {
@@ -71,7 +90,17 @@ const Departments = () => {
 
   useEffect(() => {
     fetchDepartments();
-  }, [page, search]);
+  }, [page]);
+
+  // Debounce search effect
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setPage(1); // Reset to first page when searching
+      fetchDepartments();
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,6 +185,81 @@ const Departments = () => {
       address: '',
       address_code: '',
     });
+  };
+
+  const handlePageChange = (newPage: number) => {
+    if (newPage >= 1 && newPage <= totalPages) {
+      setPage(newPage);
+    }
+  };
+
+  const renderPaginationItems = () => {
+    const items = [];
+    const maxVisiblePages = 5;
+    const startPage = Math.max(1, page - Math.floor(maxVisiblePages / 2));
+    const endPage = Math.min(totalPages, startPage + maxVisiblePages - 1);
+
+    if (startPage > 1) {
+      items.push(
+        <PaginationItem key={1}>
+          <PaginationLink 
+            onClick={() => handlePageChange(1)} 
+            className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
+          >
+            1
+          </PaginationLink>
+        </PaginationItem>
+      );
+      if (startPage > 2) {
+        items.push(
+          <PaginationItem key="ellipsis-start">
+            <PaginationEllipsis className="text-muted-foreground" />
+          </PaginationItem>
+        );
+      }
+    }
+
+    for (let i = startPage; i <= endPage; i++) {
+      items.push(
+        <PaginationItem key={i}>
+          <PaginationLink
+            onClick={() => handlePageChange(i)}
+            isActive={i === page}
+            className={`
+              cursor-pointer transition-all duration-200
+              ${i === page 
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm' 
+                : 'hover:bg-primary/10 hover:text-primary'
+              }
+            `}
+          >
+            {i}
+          </PaginationLink>
+        </PaginationItem>
+      );
+    }
+
+    if (endPage < totalPages) {
+      if (endPage < totalPages - 1) {
+        items.push(
+          <PaginationItem key="ellipsis-end">
+            <PaginationEllipsis className="text-muted-foreground" />
+          </PaginationItem>
+        );
+      }
+      items.push(
+        <PaginationItem key={totalPages}>
+          <PaginationLink 
+            onClick={() => handlePageChange(totalPages)} 
+            className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
+          >
+            {totalPages}
+          </PaginationLink>
+        </PaginationItem>
+      );
+    }
+
+    return items;
   };
 
   return (
@@ -255,7 +359,7 @@ const Departments = () => {
             Danh sách phòng ban
           </CardTitle>
           <CardDescription>
-            Tổng cộng {total} phòng ban
+            Tổng cộng {total} phòng ban{totalPages > 1 ? ` - Trang ${page}/${totalPages}` : ''}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -329,6 +433,58 @@ const Departments = () => {
                 )}
               </TableBody>
             </Table>
+          )}
+          
+          {totalPages > 1 && (
+            <>
+              {/* Divider */}
+              <div className="border-t border-border/50 mt-6"></div>
+              
+              <div className="mt-6 space-y-4">
+                {/* Pagination Controls */}
+                <div className="flex justify-center">
+                  <Pagination>
+                    <PaginationContent className="gap-1">
+                      <PaginationItem>
+                        <PaginationPrevious 
+                          onClick={() => handlePageChange(page - 1)}
+                          className={`
+                            transition-all duration-200 
+                            ${page === 1 
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                              : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
+                            }
+                          `}
+                        />
+                      </PaginationItem>
+                      {renderPaginationItems()}
+                      <PaginationItem>
+                        <PaginationNext 
+                          onClick={() => handlePageChange(page + 1)}
+                          className={`
+                            transition-all duration-200
+                            ${page === totalPages 
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                              : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
+                            }
+                          `}
+                        />
+                      </PaginationItem>
+                    </PaginationContent>
+                  </Pagination>
+                </div>
+                
+                {/* Pagination Info */}
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
+                  <div className="text-sm text-muted-foreground">
+                    Hiển thị <span className="font-medium text-foreground">{departments.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> phòng ban
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    Trang <span className="font-medium text-foreground">{page}</span> / <span className="font-medium text-foreground">{totalPages}</span>
+                  </div>
+                </div>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

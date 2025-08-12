@@ -54,6 +54,19 @@ const getMenuItems = (t: (key: string) => string) => [
     icon: TrendingUp,
   },
   {
+    titleKey: "nav.periods",
+    title: t("nav.periods"),
+    url: "/periods",
+    icon: TrendingUp, // Use an existing icon as a placeholder
+  },
+  {
+    titleKey: "nav.cashFlowTypeTargets",
+    title: t("nav.cashFlowTypeTargets"),
+    url: "/cash-flow-type-targets",
+    icon: TrendingUp, // Use an existing icon as a placeholder
+  },
+  {
+
     titleKey: "nav.transactions",
     title: t("nav.transactions"),
     url: "/transactions",

@@ -28,6 +28,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination';
 import { 
   CashFlowService, 
   DepartmentService, 
@@ -46,6 +55,8 @@ const CashFlows = () => {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingCashFlow, setEditingCashFlow] = useState<CashFlow | null>(null);
   const [formData, setFormData] = useState({
@@ -61,16 +72,24 @@ const CashFlows = () => {
       setLoading(true);
       const response = await CashFlowService.getAll({
         page,
-        limit: 10,
-        search: search,
+        limit: itemsPerPage,
+        search: search || undefined,
       });
 
       if (response.success) {
         const cashFlowData = response.data.cashFlows || response.data.cashFlow;
         setCashFlows(Array.isArray(cashFlowData) ? cashFlowData : []);
         const pagination = response.data.pagination;
-        if (pagination && typeof pagination === 'object' && 'totalItems' in pagination) {
-          setTotal(pagination.totalItems);
+        if (pagination && typeof pagination === 'object') {
+          if ('totalItems' in pagination) {
+            setTotal(pagination.totalItems);
+          }
+          if ('totalPages' in pagination) {
+            setTotalPages(pagination.totalPages);
+          }
+          if ('itemsPerPage' in pagination) {
+            setItemsPerPage(pagination.itemsPerPage);
+          }
         }
       }
     } catch (error) {
@@ -108,10 +127,28 @@ const CashFlows = () => {
     }
   };
 
+  // Fetch cash flows when page changes
   useEffect(() => {
     fetchCashFlows();
-  }, [page, search]);
+  }, [page]);
 
+  // Debounce search effect - chỉ gọi khi search thay đổi
+  useEffect(() => {
+    if (search === '') {
+      setPage(1);
+      fetchCashFlows();
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setPage(1); // Reset to first page when searching
+      fetchCashFlows();
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Fetch reference data chỉ 1 lần khi component mount
   useEffect(() => {
     fetchDepartments();
     fetchCashFlowTypes();
@@ -203,6 +240,81 @@ const CashFlows = () => {
       deparment_id: '',
       cash_flow_type_id: '',
     });
+  };
+
+  const handlePageChange = (newPage: number) => {
+    if (newPage >= 1 && newPage <= totalPages) {
+      setPage(newPage);
+    }
+  };
+
+  const renderPaginationItems = () => {
+    const items = [];
+    const maxVisiblePages = 5;
+    const startPage = Math.max(1, page - Math.floor(maxVisiblePages / 2));
+    const endPage = Math.min(totalPages, startPage + maxVisiblePages - 1);
+
+    if (startPage > 1) {
+      items.push(
+        <PaginationItem key={1}>
+          <PaginationLink 
+            onClick={() => handlePageChange(1)} 
+            className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
+          >
+            1
+          </PaginationLink>
+        </PaginationItem>
+      );
+      if (startPage > 2) {
+        items.push(
+          <PaginationItem key="ellipsis-start">
+            <PaginationEllipsis className="text-muted-foreground" />
+          </PaginationItem>
+        );
+      }
+    }
+
+    for (let i = startPage; i <= endPage; i++) {
+      items.push(
+        <PaginationItem key={i}>
+          <PaginationLink
+            onClick={() => handlePageChange(i)}
+            isActive={i === page}
+            className={`
+              cursor-pointer transition-all duration-200
+              ${i === page 
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm' 
+                : 'hover:bg-primary/10 hover:text-primary'
+              }
+            `}
+          >
+            {i}
+          </PaginationLink>
+        </PaginationItem>
+      );
+    }
+
+    if (endPage < totalPages) {
+      if (endPage < totalPages - 1) {
+        items.push(
+          <PaginationItem key="ellipsis-end">
+            <PaginationEllipsis className="text-muted-foreground" />
+          </PaginationItem>
+        );
+      }
+      items.push(
+        <PaginationItem key={totalPages}>
+          <PaginationLink 
+            onClick={() => handlePageChange(totalPages)} 
+            className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
+          >
+            {totalPages}
+          </PaginationLink>
+        </PaginationItem>
+      );
+    }
+
+    return items;
   };
 
   return (
@@ -302,7 +414,7 @@ const CashFlows = () => {
             Danh sách dòng tiền
           </CardTitle>
           <CardDescription>
-            Tổng cộng {total} dòng tiền
+            Tổng cộng {total} dòng tiền{totalPages > 1 ? ` - Trang ${page}/${totalPages}` : ''}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -383,6 +495,58 @@ const CashFlows = () => {
                 )}
               </TableBody>
             </Table>
+          )}
+          
+          {totalPages > 1 && (
+            <>
+              {/* Divider */}
+              <div className="border-t border-border/50 mt-6"></div>
+              
+              <div className="mt-6 space-y-4">
+                {/* Pagination Controls */}
+                <div className="flex justify-center">
+                  <Pagination>
+                    <PaginationContent className="gap-1">
+                      <PaginationItem>
+                        <PaginationPrevious 
+                          onClick={() => handlePageChange(page - 1)}
+                          className={`
+                            transition-all duration-200 
+                            ${page === 1 
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                              : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
+                            }
+                          `}
+                        />
+                      </PaginationItem>
+                      {renderPaginationItems()}
+                      <PaginationItem>
+                        <PaginationNext 
+                          onClick={() => handlePageChange(page + 1)}
+                          className={`
+                            transition-all duration-200
+                            ${page === totalPages 
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                              : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
+                            }
+                          `}
+                        />
+                      </PaginationItem>
+                    </PaginationContent>
+                  </Pagination>
+                </div>
+                
+                {/* Pagination Info */}
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
+                  <div className="text-sm text-muted-foreground">
+                    Hiển thị <span className="font-medium text-foreground">{cashFlows.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> dòng tiền
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    Trang <span className="font-medium text-foreground">{page}</span> / <span className="font-medium text-foreground">{totalPages}</span>
+                  </div>
+                </div>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

@@ -119,6 +119,7 @@ export interface Budget {
   code: string;
   budget_type_id: number;
   department_id?: number;
+  target_report: 'revenue' | 'expense';
   BudgetType?: BudgetType;
   createdAt: string;
   updatedAt: string;
@@ -162,6 +163,18 @@ export interface Transaction {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface CashFlowTypeTarget {
+  id: number;
+  cash_flow_type_id: number;
+  target_amount: string;
+  target_date: string;
+  CashFlowType?: CashFlowType;
+  createdAt: string;
+  updatedAt: string;
+}
+
+
 
 // Dashboard Types
 export interface DashboardOverview {
@@ -236,7 +249,7 @@ export class BudgetTypeService {
 }
 
 export class BudgetService {
-  static async getAll(params?: { page?: number; limit?: number }) {
+  static async getAll(params?: { page?: number; limit?: number; search?: string }) {
     return apiClient.get<PaginatedResponse<Budget>>('/api/budgets', params);
   }
 
@@ -258,7 +271,7 @@ export class BudgetService {
 }
 
 export class CashFlowTypeService {
-  static async getAll(params?: { page?: number; limit?: number; search?: string; parentId?: number }) {
+  static async getAll(params?: { page?: number; limit?: number; search?: string; parentId?: number | null | string }) {
     return apiClient.get<PaginatedResponse<CashFlowType>>('/api/cash-flow-types', params);
   }
 
@@ -387,4 +400,94 @@ export class DashboardService {
     return apiClient.get<ApiResponse<any>>('/api/dashboard/transaction-stats-by-cashflow', params);
   }
 
+}
+
+export interface Period {
+  id: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export class PeriodService {
+  static async getAll(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  }) {
+    return apiClient.get<ApiResponse<{ periods: Period[]; pagination: any }>>('/api/periods', params);
+  }
+
+  static async getById(id: number) {
+    return apiClient.get<ApiResponse<Period>>(`/api/periods/${id}`);
+  }
+
+  static async create(data: {
+    name: string;
+    start_date: string;
+    end_date: string;
+  }) {
+    return apiClient.post<ApiResponse<Period>>('/api/periods', data);
+  }
+
+  static async update(id: number, data: {
+    name: string;
+    start_date: string;
+    end_date: string;
+  }) {
+    return apiClient.put<ApiResponse<Period>>(`/api/periods/${id}`, data);
+  }
+
+  static async delete(id: number) {
+    return apiClient.delete<ApiResponse<void>>(`/api/periods/${id}`);
+  }
+}
+
+export interface CashFlowTypeTarget {
+  id: number;
+  cash_flow_type_id: number;
+  period_id: number;
+  target_amount: string;
+  createdAt: string;
+  updatedAt: string;
+  Period?: Period;
+  CashFlowType?: CashFlowType;
+}
+
+export class CashFlowTypeTargetService {
+  static async getAll(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    cash_flow_type_id?: number;
+    period_id?: number;
+  }) {
+    return apiClient.get<ApiResponse<{ targets: CashFlowTypeTarget[]; pagination: any }>>('/api/cashflow-type-targets', params);
+  }
+
+  static async getById(id: number) {
+    return apiClient.get<ApiResponse<CashFlowTypeTarget>>(`/api/cashflow-type-targets/${id}`);
+  }
+
+  static async create(data: {
+    cash_flow_type_id: number;
+    period_id: number;
+    target_amount: string;
+  }) {
+    return apiClient.post<ApiResponse<CashFlowTypeTarget>>('/api/cashflow-type-targets', data);
+  }
+
+  static async update(id: number, data: {
+    cash_flow_type_id: number;
+    period_id: number;
+    target_amount: string;
+  }) {
+    return apiClient.put<ApiResponse<CashFlowTypeTarget>>(`/api/cashflow-type-targets/${id}`, data);
+  }
+
+  static async delete(id: number) {
+    return apiClient.delete<ApiResponse<void>>(`/api/cashflow-type-targets/${id}`);
+  }
 }

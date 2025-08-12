@@ -35,6 +35,8 @@ export const en = {
     'nav.budgets': 'Budgets',
     'nav.cashFlowTypes': 'Cash Flow Types',
     'nav.cashFlows': 'Cash Flows',
+    'nav.periods': 'Periods',
+    'nav.cashFlowTypeTargets': 'Cash Flow Type Targets',
     'nav.transactions': 'Transactions',
     'nav.reports': 'Reports',
     'nav.settings': 'Settings',

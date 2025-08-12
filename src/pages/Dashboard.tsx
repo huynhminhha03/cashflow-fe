@@ -740,7 +740,7 @@ const Dashboard = () => {
                         <TableBody>
                           {pagedDepartments.map((dept, idx) => (
                             <TableRow key={idx}>
-                              <TableCell className="font-medium">{dept.name || `Phòng ban #${idx + 1}`}</TableCell>
+                              <TableCell className="font-medium">{dept.departmentName || `Phòng ban #${idx + 1}`}</TableCell>
                               <TableCell className="text-right text-purple-700">{formatCurrency(dept.totalAmount)}</TableCell>
                               <TableCell className="text-right">{dept.transactionCount} {t('common.items')}</TableCell>
                               <TableCell className="text-right">{formatCurrency(dept.averageAmount || 0)}</TableCell>
@@ -807,7 +807,7 @@ const Dashboard = () => {
                         <TableHeader>
                           <TableRow className="bg-gray-50">
                             <TableHead className="text-left font-semibold">Tên ngân sách</TableHead>
-                            <TableHead className="text-right font-semibold">Số tiền đã chi</TableHead>
+                            <TableHead className="text-right font-semibold">Tổng số tiền</TableHead>
                             <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
                           </TableRow>
                         </TableHeader>
@@ -914,7 +914,7 @@ const Dashboard = () => {
                             ...(root.childrenStats && root.childrenStats.length > 0
                               ? root.childrenStats.flatMap(child => [
                                 <TableRow key={`child-${child.id}`} className="bg-gray-50">
-                                  <TableCell className="pl-8 font-normal"> {child.name}</TableCell>
+                                  <TableCell className="pl-8 font-normal">↳ {child.name}</TableCell>
                                   <TableCell>{child.code}</TableCell>
                                   <TableCell>-</TableCell>
                                   <TableCell className="text-right text-teal-500">{formatCurrency(child.totalAmount)}</TableCell>
@@ -934,20 +934,18 @@ const Dashboard = () => {
                                   ))
                                   : [])
                               ])
-                              : []),
-                            // Root -> cashFlows
-                            ...(root.cashFlows && root.cashFlows.length > 0
-                              ? root.cashFlows.map((cf, cfIdx) => (
-                                <TableRow key={`rootcf-${root.id || idx}-${cfIdx}`} className="bg-gray-100">
-                                  <TableCell className="pl-8 font-normal">• {cf.CashFlow?.name}</TableCell>
-                                  <TableCell>{cf.CashFlow?.code}</TableCell>
-                                  <TableCell>{cf.CashFlow?.Department?.name || '-'}</TableCell>
-                                  <TableCell className="text-right">{formatCurrency(cf.totalAmount)}</TableCell>
-                                  <TableCell className="text-right">{cf.transactionCount} {t('common.items')}</TableCell>
-                                  <TableCell className="text-right">{formatCurrency(cf.averageAmount || 0)}</TableCell>
-                                </TableRow>
-                              ))
-                              : [])
+                               : root.cashFlows && root.cashFlows.length > 0
+                                ? root.cashFlows.map((cf, cfIdx) => (
+                                  <TableRow key={`rootcf-${root.id || idx}-${cfIdx}`} className="bg-gray-100">
+                                    <TableCell className="pl-8 font-normal">• {cf.CashFlow?.name}</TableCell>
+                                    <TableCell>{cf.CashFlow?.code}</TableCell>
+                                    <TableCell>{cf.CashFlow?.Department?.name || '-'}</TableCell>
+                                    <TableCell className="text-right">{formatCurrency(cf.totalAmount)}</TableCell>
+                                    <TableCell className="text-right">{cf.transactionCount} {t('common.items')}</TableCell>
+                                    <TableCell className="text-right">{formatCurrency(cf.averageAmount || 0)}</TableCell>
+                                  </TableRow>
+                                ))
+                                : [])
                           ])}
                         </TableBody>
                       </Table>
