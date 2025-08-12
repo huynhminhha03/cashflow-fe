@@ -16,7 +16,7 @@ interface LoginResponse {
   };
 }
 
-const API_BASE_URL = 'http://localhost:8080';
+const API_BASE_URL = import.meta.env.VITE_PUBLIC_URL;
 
 export class AuthService {
   private static TOKEN_KEY = 'finance_app_token';
