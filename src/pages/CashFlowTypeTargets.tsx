@@ -27,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import {
   Pagination,
@@ -51,6 +52,7 @@ const CashFlowTypeTargets = () => {
 
   // State cho hiển thị số tiền đã format
   const [targetAmountDisplay, setTargetAmountDisplay] = useState('');
+  const [moneyType, setMoneyType] = useState<'revenue' | 'expense'>('revenue'); // Thu hoặc Chi
   const [targets, setTargets] = useState<CashFlowTypeTarget[]>([]);
   const [cashFlowTypes, setCashFlowTypes] = useState<CashFlowType[]>([]);
   const [periods, setPeriods] = useState<Period[]>([]);
@@ -179,10 +181,14 @@ const CashFlowTypeTargets = () => {
     e.preventDefault();
 
     try {
+      // Tính toán target_amount với dấu phù hợp
+      const baseAmount = formData.target_amount ? parseFloat(formData.target_amount) : 0;
+      const finalAmount = moneyType === 'expense' ? -Math.abs(baseAmount) : Math.abs(baseAmount);
+
       const submitData = {
         cash_flow_type_id: parseInt(formData.cash_flow_type_id),
         period_id: parseInt(formData.period_id),
-        target_amount: formData.target_amount,
+        target_amount: finalAmount.toString(),
       };
 
       if (editingTarget) {
@@ -222,17 +228,22 @@ const CashFlowTypeTargets = () => {
 
   const handleEdit = (target: CashFlowTypeTarget) => {
     setEditingTarget(target);
+    
+    // Phân tích target_amount để xác định loại thu/chi
+    const targetValue = parseFloat(target.target_amount);
+    setMoneyType(targetValue >= 0 ? 'revenue' : 'expense');
+    
     setFormData({
       cash_flow_type_id: target.cash_flow_type_id.toString(),
       period_id: target.period_id.toString(),
-      target_amount: target.target_amount,
+      target_amount: Math.abs(targetValue).toString(), // Lưu giá trị tuyệt đối
     });
+    
     // Format lại số tiền hiển thị
     setTargetAmountDisplay(
-      target.target_amount
-        ? target.target_amount.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-        : ''
+      Math.abs(targetValue).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
     );
+    
     setIsDialogOpen(true);
   };
 
@@ -265,6 +276,7 @@ const CashFlowTypeTargets = () => {
       target_amount: '',
     });
     setTargetAmountDisplay('');
+    setMoneyType('revenue'); // Reset về thu
   };
 
   const clearFilters = () => {
@@ -426,24 +438,54 @@ const CashFlowTypeTargets = () => {
                     </SelectContent>
                   </Select>
                 </div>
+                
+                <div className="grid gap-2">
+                  <Label>Loại tiền</Label>
+                  <RadioGroup 
+                    value={moneyType} 
+                    onValueChange={(value: 'revenue' | 'expense') => setMoneyType(value)}
+                    className="flex space-x-6"
+                  >
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="revenue" id="revenue" />
+                      <Label htmlFor="revenue" className="text-green-600 font-medium">Thu (+)</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="expense" id="expense" />
+                      <Label htmlFor="expense" className="text-red-600 font-medium">Chi (-)</Label>
+                    </div>
+                  </RadioGroup>
+                </div>
+                
                 <div className="grid gap-2">
                   <Label htmlFor="target_amount">Số tiền mục tiêu</Label>
-                  <Input
-                    id="target_amount"
-                    type="text"
-                    inputMode="numeric"
-                    value={targetAmountDisplay}
-                    onChange={e => {
-                      // Chỉ lấy số, bỏ ký tự khác
-                      let raw = e.target.value.replace(/\D/g, '');
-                      // Format kiểu 1,000,000
-                      let formatted = raw.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-                      setTargetAmountDisplay(formatted);
-                      setFormData({ ...formData, target_amount: raw });
-                    }}
-                    placeholder="Nhập số tiền mục tiêu"
-                    required
-                  />
+                  <div className="relative">
+                    <Input
+                      id="target_amount"
+                      type="text"
+                      inputMode="numeric"
+                      value={targetAmountDisplay}
+                      onChange={e => {
+                        // Chỉ lấy số, bỏ ký tự khác
+                        let raw = e.target.value.replace(/\D/g, '');
+                        // Format kiểu 1.000.000
+                        let formatted = raw.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+                        setTargetAmountDisplay(formatted);
+                        setFormData({ ...formData, target_amount: raw });
+                      }}
+                      placeholder="Nhập số tiền mục tiêu"
+                      required
+                      className={`pl-8 ${moneyType === 'expense' ? 'border-red-200 focus:border-red-400' : 'border-green-200 focus:border-green-400'}`}
+                    />
+                    <div className={`absolute left-3 top-1/2 transform -translate-y-1/2 font-medium ${moneyType === 'expense' ? 'text-red-600' : 'text-green-600'}`}>
+                      {moneyType === 'expense' ? '-' : '+'}
+                    </div>
+                  </div>
+                  {targetAmountDisplay && (
+                    <p className={`text-sm ${moneyType === 'expense' ? 'text-red-600' : 'text-green-600'}`}>
+                      Kết quả: {moneyType === 'expense' ? '-' : '+'}{targetAmountDisplay} VND
+                    </p>
+                  )}
                 </div>
 
               </div>
@@ -577,8 +619,11 @@ const CashFlowTypeTargets = () => {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="font-medium text-green-600">
-                          {formatCurrency(target.target_amount)}
+                        <div className={`font-medium ${parseFloat(target.target_amount) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                          {parseFloat(target.target_amount) >= 0 ? '+' : ''}{formatCurrency(target.target_amount)}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {parseFloat(target.target_amount) >= 0 ? 'Thu' : 'Chi'}
                         </div>
                       </TableCell>
                       <TableCell>
