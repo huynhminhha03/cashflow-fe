@@ -3,13 +3,13 @@ import { Plus, Search, Edit, Trash2, ArrowLeftRight, Eye, ChevronRight, Home } f
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
 } from '@/components/ui/table';
 import {
   Dialog,
@@ -122,9 +122,7 @@ const CashFlowTypes = () => {
     }
   };
 
-  useEffect(() => {
-    fetchCashFlowTypes();
-  }, [page, currentParent]);
+
 
   // Fetch all data chỉ 1 lần khi component mount
   useEffect(() => {
@@ -140,13 +138,12 @@ const CashFlowTypes = () => {
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, page, currentParent]);
 
-  
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
       const submitData = {
         ...formData,
@@ -170,7 +167,7 @@ const CashFlowTypes = () => {
           });
         }
       }
-      
+
       setIsDialogOpen(false);
       setEditingCashFlowType(null);
       setFormData({
@@ -248,7 +245,7 @@ const CashFlowTypes = () => {
     return (
       <TableRow key={cashFlowType.id}>
         <TableCell>
-          <span 
+          <span
             className="font-medium text-blue-600 hover:text-blue-800 cursor-pointer hover:underline"
             onClick={() => handleViewDetail(cashFlowType)}
           >
@@ -319,8 +316,8 @@ const CashFlowTypes = () => {
     if (startPage > 1) {
       items.push(
         <PaginationItem key={1}>
-          <PaginationLink 
-            onClick={() => handlePageChange(1)} 
+          <PaginationLink
+            onClick={() => handlePageChange(1)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             1
@@ -344,8 +341,8 @@ const CashFlowTypes = () => {
             isActive={i === page}
             className={`
               cursor-pointer transition-all duration-200
-              ${i === page 
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm' 
+              ${i === page
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm'
                 : 'hover:bg-primary/10 hover:text-primary'
               }
             `}
@@ -366,8 +363,8 @@ const CashFlowTypes = () => {
       }
       items.push(
         <PaginationItem key={totalPages}>
-          <PaginationLink 
-            onClick={() => handlePageChange(totalPages)} 
+          <PaginationLink
+            onClick={() => handlePageChange(totalPages)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             {totalPages}
@@ -390,15 +387,15 @@ const CashFlowTypes = () => {
       // 2. Parent hiện tại
       // 3. Các ancestors
       const options = [];
-      
+
       // Thêm các ancestor từ breadcrumb
       breadcrumbPath.forEach(ancestor => {
         options.push(ancestor);
       });
-      
+
       // Thêm các siblings (items cùng level)
       const currentParentId = currentParent.parentId;
-      const siblings = allCashFlowTypes.filter(type => 
+      const siblings = allCashFlowTypes.filter(type =>
         type.parentId === currentParentId && type.id !== currentParent.id
       );
       siblings.forEach(sibling => {
@@ -406,7 +403,7 @@ const CashFlowTypes = () => {
           options.push(sibling);
         }
       });
-      
+
       return options;
     }
   };
@@ -436,8 +433,8 @@ const CashFlowTypes = () => {
                   {editingCashFlowType ? 'Sửa loại dòng tiền' : 'Thêm loại dòng tiền mới'}
                 </DialogTitle>
                 <DialogDescription>
-                  {editingCashFlowType 
-                    ? 'Cập nhật thông tin loại dòng tiền' 
+                  {editingCashFlowType
+                    ? 'Cập nhật thông tin loại dòng tiền'
                     : 'Nhập thông tin để tạo loại dòng tiền mới'}
                 </DialogDescription>
               </DialogHeader>
@@ -498,20 +495,20 @@ const CashFlowTypes = () => {
 
       <Card>
         <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ArrowLeftRight className="h-5 w-5" />
-                Danh sách loại dòng tiền
-              </CardTitle>
-              <CardDescription>
-                Tổng cộng {total} loại dòng tiền{totalPages > 1 ? ` - Trang ${page}/${totalPages}` : ''}
-              </CardDescription>
-          
+          <CardTitle className="flex items-center gap-2">
+            <ArrowLeftRight className="h-5 w-5" />
+            Danh sách loại dòng tiền
+          </CardTitle>
+          <CardDescription>
+            Tổng cộng {total} loại dòng tiền{totalPages > 1 ? ` - Trang ${page}/${totalPages}` : ''}
+          </CardDescription>
+
           {/* Breadcrumb */}
           <div className="mt-4">
             <Breadcrumb>
               <BreadcrumbList>
                 <BreadcrumbItem>
-                  <BreadcrumbLink 
+                  <BreadcrumbLink
                     onClick={() => handleBreadcrumbClick(-1)}
                     className="cursor-pointer hover:text-primary flex items-center gap-1"
                   >
@@ -530,7 +527,7 @@ const CashFlowTypes = () => {
                           {item.name}
                         </BreadcrumbPage>
                       ) : (
-                        <BreadcrumbLink 
+                        <BreadcrumbLink
                           onClick={() => handleBreadcrumbClick(index)}
                           className="cursor-pointer hover:text-primary"
                         >
@@ -589,24 +586,24 @@ const CashFlowTypes = () => {
               </TableBody>
             </Table>
           )}
-          
+
           {totalPages > 1 && (
             <>
               {/* Divider */}
               <div className="border-t border-border/50 mt-6"></div>
-              
+
               <div className="mt-6 space-y-4">
                 {/* Pagination Controls */}
                 <div className="flex justify-center">
                   <Pagination>
                     <PaginationContent className="gap-1">
                       <PaginationItem>
-                        <PaginationPrevious 
+                        <PaginationPrevious
                           onClick={() => handlePageChange(page - 1)}
                           className={`
                             transition-all duration-200 
-                            ${page === 1 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === 1
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -614,12 +611,12 @@ const CashFlowTypes = () => {
                       </PaginationItem>
                       {renderPaginationItems()}
                       <PaginationItem>
-                        <PaginationNext 
+                        <PaginationNext
                           onClick={() => handlePageChange(page + 1)}
                           className={`
                             transition-all duration-200
-                            ${page === totalPages 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === totalPages
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -628,7 +625,7 @@ const CashFlowTypes = () => {
                     </PaginationContent>
                   </Pagination>
                 </div>
-                
+
                 {/* Pagination Info */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
                   <div className="text-sm text-muted-foreground">

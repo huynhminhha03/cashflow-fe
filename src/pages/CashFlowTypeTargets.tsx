@@ -150,26 +150,19 @@ const CashFlowTypeTargets = () => {
     }
   };
 
-  // Fetch targets when page or filters change
-  useEffect(() => {
-    fetchTargets();
-  }, [page, filters]);
+
 
   // Debounce search effect - chỉ gọi khi search thay đổi
   useEffect(() => {
-    if (search === '') {
-      setPage(1);
-      fetchTargets();
-      return;
-    }
+    
 
     const timer = setTimeout(() => {
-      setPage(1); // Reset to first page when searching
+      setPage(page); // Reset to first page when searching
       fetchTargets();
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, page, filters]);
 
   // Fetch reference data chỉ 1 lần khi component mount
   useEffect(() => {

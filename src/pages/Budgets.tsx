@@ -4,13 +4,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DepartmentService, type Department } from '@/lib/api';
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
 } from '@/components/ui/table';
 import {
   Dialog,
@@ -107,7 +107,7 @@ const Budgets = () => {
     } catch (error) {
       console.error('Error fetching departments:', error);
     }
-  };  
+  };
 
   const fetchBudgetTypes = async () => {
     try {
@@ -121,26 +121,18 @@ const Budgets = () => {
     }
   };
 
-  // Fetch budgets when page or search changes
-  useEffect(() => {
-    fetchBudgets();
-  }, [page]);
 
   // Debounce search effect - chỉ gọi khi search thay đổi
   useEffect(() => {
-    if (search === '') {
-      setPage(1);
-      fetchBudgets();
-      return;
-    }
+    
 
     const timer = setTimeout(() => {
-      setPage(1); // Reset to first page when searching
+      setPage(page); // Reset to first page when searching
       fetchBudgets();
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, page]);
 
   // Fetch reference data chỉ 1 lần khi component mount
   useEffect(() => {
@@ -150,12 +142,12 @@ const Budgets = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
       const submitData = {
         ...formData,
         budget_type_id: parseInt(formData.budget_type_id),
-        department_id:  parseInt(formData.department_id),
+        department_id: parseInt(formData.department_id),
         target_report: formData.target_report as 'expense' | 'revenue',
       };
 
@@ -176,7 +168,7 @@ const Budgets = () => {
           });
         }
       }
-      
+
       setIsDialogOpen(false);
       setEditingBudget(null);
       setFormData({
@@ -210,7 +202,7 @@ const Budgets = () => {
 
   const handleDelete = async (id: number) => {
     if (!confirm('Bạn có chắc chắn muốn xóa ngân sách này?')) return;
-    
+
     try {
       const response = await BudgetService.delete(id);
       if (response.success) {
@@ -255,8 +247,8 @@ const Budgets = () => {
     if (startPage > 1) {
       items.push(
         <PaginationItem key={1}>
-          <PaginationLink 
-            onClick={() => handlePageChange(1)} 
+          <PaginationLink
+            onClick={() => handlePageChange(1)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             1
@@ -280,8 +272,8 @@ const Budgets = () => {
             isActive={i === page}
             className={`
               cursor-pointer transition-all duration-200
-              ${i === page 
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm' 
+              ${i === page
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm'
                 : 'hover:bg-primary/10 hover:text-primary'
               }
             `}
@@ -302,8 +294,8 @@ const Budgets = () => {
       }
       items.push(
         <PaginationItem key={totalPages}>
-          <PaginationLink 
-            onClick={() => handlePageChange(totalPages)} 
+          <PaginationLink
+            onClick={() => handlePageChange(totalPages)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             {totalPages}
@@ -338,8 +330,8 @@ const Budgets = () => {
                   {editingBudget ? 'Sửa ngân sách' : 'Thêm ngân sách mới'}
                 </DialogTitle>
                 <DialogDescription>
-                  {editingBudget 
-                    ? 'Cập nhật thông tin ngân sách' 
+                  {editingBudget
+                    ? 'Cập nhật thông tin ngân sách'
                     : 'Nhập thông tin để tạo ngân sách mới'}
                 </DialogDescription>
               </DialogHeader>
@@ -459,11 +451,10 @@ const Budgets = () => {
                       <TableCell>{budget.code}</TableCell>
                       <TableCell>{budget.BudgetType?.name || 'N/A'}</TableCell>
                       <TableCell>
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          budget.target_report === 'revenue' 
-                            ? 'bg-green-100 text-green-800' 
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${budget.target_report === 'revenue'
+                            ? 'bg-green-100 text-green-800'
                             : 'bg-red-100 text-red-800'
-                        }`}>
+                          }`}>
                           {budget.target_report === 'revenue' ? 'Doanh thu' : 'Chi phí'}
                         </span>
                       </TableCell>
@@ -494,24 +485,24 @@ const Budgets = () => {
               </TableBody>
             </Table>
           )}
-          
+
           {!loading && budgets.length > 0 && (
             <>
               {/* Separator */}
               <div className="border-t border-border/40 my-6"></div>
-              
+
               <div className="mt-6 space-y-4">
                 {/* Pagination Controls */}
                 <div className="flex justify-center">
                   <Pagination>
                     <PaginationContent className="gap-1">
                       <PaginationItem>
-                        <PaginationPrevious 
+                        <PaginationPrevious
                           onClick={() => handlePageChange(page - 1)}
                           className={`
                             transition-all duration-200 
-                            ${page === 1 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === 1
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -519,12 +510,12 @@ const Budgets = () => {
                       </PaginationItem>
                       {renderPaginationItems()}
                       <PaginationItem>
-                        <PaginationNext 
+                        <PaginationNext
                           onClick={() => handlePageChange(page + 1)}
                           className={`
                             transition-all duration-200
-                            ${page === totalPages 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === totalPages
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -533,7 +524,7 @@ const Budgets = () => {
                     </PaginationContent>
                   </Pagination>
                 </div>
-                
+
                 {/* Pagination Info */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
                   <div className="text-sm text-muted-foreground">

@@ -84,19 +84,15 @@ const BudgetTypes = () => {
     }
   };
 
-  useEffect(() => {
-    fetchBudgetTypes();
-  }, [page]);
-
   // Debounce search effect
   useEffect(() => {
     const timer = setTimeout(() => {
-      setPage(1); // Reset to first page when searching
+      setPage(page); // Reset to first page when searching
       fetchBudgetTypes();
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, page]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
