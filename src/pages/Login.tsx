@@ -102,7 +102,7 @@ const Login = () => {
                 Tài khoản demo:
               </p>
               <div className="text-sm space-y-1">
-                <p><strong>Email:</strong> admin@company.com</p>
+                <p><strong>Email:</strong> admin@test.com</p>
                 <p><strong>Mật khẩu:</strong> admin123</p>
               </div>
             </div>
