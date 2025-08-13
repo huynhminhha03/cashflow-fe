@@ -3,30 +3,32 @@ name: Deploy Frontend (Vite)
 on:
   push:
     branches:
-      - main  # Branch để deploy
+      - main
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Lấy source code
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # 2. Cài Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      # 3. Cài dependencies & build project
+      # Tạo file .env từ GitHub Secrets
+      - name: Create .env file
+        run: |
+          echo "VITE_PUBLIC_URL=${{ secrets.VITE_PUBLIC_URL }}" >> .env
+          echo "VITE_BASE_URL=${{ secrets.VITE_BASE_URL }}" >> .env
+
       - name: Install dependencies & Build
         run: |
           npm install
           npm run build
 
-      # 4. Upload thư mục dist/ lên server qua SCP
       - name: Deploy to Server
         uses: appleboy/scp-action@v0.1.7
         with:
