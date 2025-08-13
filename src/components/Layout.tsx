@@ -22,7 +22,7 @@ const LayoutContent = () => {
             </h1>
           </div>
           <div className="flex items-center gap-4">
-            <LanguageSwitcher />
+            {/* <LanguageSwitcher /> */}
             <div className="text-sm text-muted-foreground">
               {new Date().toLocaleDateString('vi-VN', {
                 weekday: 'long',

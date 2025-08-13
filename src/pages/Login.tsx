@@ -71,7 +71,7 @@ const Login = () => {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="admin@company.com"
+                  placeholder="admin@cashflow1.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -102,7 +102,7 @@ const Login = () => {
                 Tài khoản demo:
               </p>
               <div className="text-sm space-y-1">
-                <p><strong>Email:</strong> admin@company.com</p>
+                <p><strong>Email:</strong> admin@cashflow1.com</p>
                 <p><strong>Mật khẩu:</strong> admin123</p>
               </div>
             </div>
