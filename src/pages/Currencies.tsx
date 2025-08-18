@@ -69,8 +69,7 @@ const Currencies: React.FC = () => {
   const [formData, setFormData] = useState<CreateCurrencyRequest>({
     name: '',
     code: '',
-    symbol: '',
-    is_default: false
+    symbol: ''
   });
   
   const { toast } = useToast();
@@ -184,8 +183,7 @@ const Currencies: React.FC = () => {
     setFormData({
       name: currency.name,
       code: currency.code,
-      symbol: currency.symbol,
-      is_default: currency.is_default
+      symbol: currency.symbol
     });
     setIsDialogOpen(true);
   };
@@ -264,15 +262,6 @@ const Currencies: React.FC = () => {
                 />
               </div>
               
-              <div className="flex items-center space-x-2">
-                <Switch
-                  id="is_default"
-                  checked={formData.is_default}
-                  onCheckedChange={(checked) => setFormData({ ...formData, is_default: checked })}
-                />
-                <Label htmlFor="is_default">Đặt làm tiền tệ mặc định</Label>
-              </div>
-              
               <div className="flex justify-end space-x-2">
                 <Button 
                   type="button" 
@@ -347,7 +336,6 @@ const Currencies: React.FC = () => {
                     <TableHead>Tên tiền tệ</TableHead>
                     <TableHead>Mã</TableHead>
                     <TableHead>Ký hiệu</TableHead>
-                    <TableHead>Trạng thái</TableHead>
                     <TableHead>Ngày tạo</TableHead>
                     <TableHead className="text-right">Thao tác</TableHead>
                   </TableRow>
@@ -360,13 +348,7 @@ const Currencies: React.FC = () => {
                         <Badge variant="secondary">{currency.code}</Badge>
                       </TableCell>
                       <TableCell className="text-lg">{currency.symbol}</TableCell>
-                      <TableCell>
-                        {currency.is_default ? (
-                          <Badge variant="default">Mặc định</Badge>
-                        ) : (
-                          <Badge variant="outline">Thường</Badge>
-                        )}
-                      </TableCell>
+                     
                       <TableCell>{formatDate(currency.createdAt)}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end space-x-2">
