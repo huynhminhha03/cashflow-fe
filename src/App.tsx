@@ -17,6 +17,7 @@ import NotFound from "./pages/NotFound";
 import { AuthService } from "./lib/auth";
 import Periods from "./pages/Period";
 import CashFlowTypeTargets from "./pages/CashFlowTypeTargets";
+import Currencies from "./pages/Currencies";
 
 const queryClient = new QueryClient();
 
@@ -48,7 +49,8 @@ const App = () => (
               <Route path="cash-flow-type-targets" element={<CashFlowTypeTargets />} />
               <Route path="cash-flows" element={<CashFlows />} />
               <Route path="transactions" element={<Transactions />} />
-            </Route>
+              <Route path="currencies" element={<Currencies />} />
+            </Route>  
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

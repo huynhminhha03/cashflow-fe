@@ -41,6 +41,7 @@ export const vi = {
     'nav.settings': 'Cài đặt',
     'nav.logout': 'Đăng xuất',
     'nav.cashFlowTypeTargets': 'Mục tiêu loại dòng tiền',
+    'nav.currencies': 'Tiền tệ',
 
     // Authentication
     'auth.login': 'Đăng nhập',

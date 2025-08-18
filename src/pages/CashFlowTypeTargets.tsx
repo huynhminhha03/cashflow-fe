@@ -27,8 +27,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { Check, ChevronsUpDown } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
   Pagination,
   PaginationContent,
@@ -38,18 +53,17 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination';
-import {
-  CashFlowTypeTargetService,
-  CashFlowTypeService,
-  PeriodService,
-  type CashFlowTypeTarget,
-  type CashFlowType,
-  type Period
+import { 
+  CashFlowTypeTargetService, 
+  CashFlowTypeService, 
+  PeriodService, 
+  type CashFlowTypeTarget, 
+  type CashFlowType, 
+  type Period 
 } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
 const CashFlowTypeTargets = () => {
-
   // State cho hiển thị số tiền đã format
   const [targetAmountDisplay, setTargetAmountDisplay] = useState('');
   const [moneyType, setMoneyType] = useState<'revenue' | 'expense'>('revenue'); // Thu hoặc Chi
@@ -65,14 +79,18 @@ const CashFlowTypeTargets = () => {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingTarget, setEditingTarget] = useState<CashFlowTypeTarget | null>(null);
   const [filters, setFilters] = useState({
-    cash_flow_type_id: '',
-    period_id: '',
+    cash_flow_type_id: 'all',
+    period_id: 'all',
   });
   const [formData, setFormData] = useState({
     cash_flow_type_id: '',
     period_id: '',
     target_amount: '',
   });
+  const [cashFlowTypeSearch, setCashFlowTypeSearch] = useState('');
+  const [periodSearch, setPeriodSearch] = useState('');
+  const [filterCashFlowTypeSearch, setFilterCashFlowTypeSearch] = useState('');
+  const [filterPeriodSearch, setFilterPeriodSearch] = useState('');
   const { toast } = useToast();
 
   // Khi mở dialog, đồng bộ lại giá trị hiển thị
@@ -277,6 +295,24 @@ const CashFlowTypeTargets = () => {
       cash_flow_type_id: '',
       period_id: '',
     });
+    setCashFlowTypeSearch('');
+    setPeriodSearch('');
+  };
+
+  // Helper functions for search filtering
+  const filterCashFlowTypes = (types: CashFlowType[], search: string) => {
+    if (!search) return types;
+    return types.filter(type =>
+      type.name?.toLowerCase().includes(search.toLowerCase()) ||
+      type.code?.toLowerCase().includes(search.toLowerCase())
+    );
+  };
+
+  const filterPeriods = (periods: Period[], search: string) => {
+    if (!search) return periods;
+    return periods.filter(period =>
+      period.name?.toLowerCase().includes(search.toLowerCase())
+    );
   };
 
   const handlePageChange = (newPage: number) => {
@@ -504,12 +540,23 @@ const CashFlowTypeTargets = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="grid gap-2">
               <Label htmlFor="filter_cash_flow_type">Loại dòng tiền</Label>
-              <Select value={filters.cash_flow_type_id} onValueChange={(value) => setFilters({ ...filters, cash_flow_type_id: value })}>
+              <Select value={filters.cash_flow_type_id || "all"} onValueChange={(value) => setFilters({ ...filters, cash_flow_type_id: value === "all" ? "" : value })}>
                 <SelectTrigger>
                   <SelectValue placeholder="Tất cả loại dòng tiền" />
                 </SelectTrigger>
                 <SelectContent>
-                  {cashFlowTypes.map((type) => (
+                  <div className="p-2">
+                    <Input
+                      placeholder="Tìm kiếm loại dòng tiền..."
+                      value={cashFlowTypeSearch}
+                      onChange={(e) => setCashFlowTypeSearch(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="mb-2"
+                    />
+                  </div>
+                  <SelectItem value="all">Tất cả loại dòng tiền</SelectItem>
+                  {filterCashFlowTypes(cashFlowTypes, cashFlowTypeSearch).map((type) => (
                     <SelectItem key={type.id} value={type.id.toString()}>
                       {type.name}
                     </SelectItem>
@@ -519,13 +566,24 @@ const CashFlowTypeTargets = () => {
             </div>
             <div className="grid gap-2">
               <Label htmlFor="filter_period">Kỳ báo cáo</Label>
-              <Select value={filters.period_id} onValueChange={(value) => setFilters({ ...filters, period_id: value })}>
+              <Select value={filters.period_id || "all"} onValueChange={(value) => setFilters({ ...filters, period_id: value === "all" ? "" : value })}>
                 <SelectTrigger>
                   <SelectValue placeholder="Tất cả kỳ báo cáo" />
                 </SelectTrigger>
                 <SelectContent>
+                  <div className="p-2">
+                    <Input
+                      placeholder="Tìm kiếm kỳ báo cáo..."
+                      value={periodSearch}
+                      onChange={(e) => setPeriodSearch(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="mb-2"
+                    />
+                  </div>
                   <div className="max-h-60 overflow-y-auto">
-                    {periods.map((period) => (
+                    <SelectItem value="all">Tất cả kỳ báo cáo</SelectItem>
+                    {filterPeriods(periods, periodSearch).map((period) => (
                       <SelectItem key={period.id} value={period.id.toString()}>
                         {period.name}
                       </SelectItem>

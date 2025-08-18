@@ -27,6 +27,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { Check, ChevronsUpDown } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -42,9 +57,11 @@ import {
   TransactionService, 
   CashFlowService, 
   BudgetService, 
+  DepartmentService,
   type Transaction, 
   type CashFlow, 
-  type Budget 
+  type Budget,
+  type Department
 } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
@@ -52,6 +69,7 @@ const Transactions = () => {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [cashFlows, setCashFlows] = useState<CashFlow[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -63,8 +81,14 @@ const Transactions = () => {
   const [filters, setFilters] = useState({
     start_date: '',
     end_date: '',
-    cash_flow_id: '',
-    budget_id: '',
+    cash_flow_id: 'all',
+    budget_id: 'all',
+    deparment_id: 'all',
+    is_paid: 'all',
+    have_documents: 'all',
+    is_revenue: 'all',
+    amount_min: '',
+    amount_max: '',
   });
   const [formData, setFormData] = useState({
     cash_flow_id: '',
@@ -73,6 +97,15 @@ const Transactions = () => {
     amount: '',
     transaction_day: '',
   });
+  const [openCashFlowPopover, setOpenCashFlowPopover] = useState(false);
+  const [openBudgetPopover, setOpenBudgetPopover] = useState(false);
+  const [openFilterCashFlowPopover, setOpenFilterCashFlowPopover] = useState(false);
+  const [openFilterBudgetPopover, setOpenFilterBudgetPopover] = useState(false);
+  const [cashFlowSearch, setCashFlowSearch] = useState('');
+  const [budgetSearch, setBudgetSearch] = useState('');
+  const [filterCashFlowSearch, setFilterCashFlowSearch] = useState('');
+  const [filterBudgetSearch, setFilterBudgetSearch] = useState('');
+  const [filterDepartmentSearch, setFilterDepartmentSearch] = useState('');
   const { toast } = useToast();
 
   const fetchTransactions = async () => {
@@ -87,8 +120,14 @@ const Transactions = () => {
       // Add filters
       if (filters.start_date) params.start_date = filters.start_date;
       if (filters.end_date) params.end_date = filters.end_date;
-      if (filters.cash_flow_id) params.cash_flow_id = parseInt(filters.cash_flow_id);
-      if (filters.budget_id) params.budget_id = parseInt(filters.budget_id);
+      if (filters.cash_flow_id && filters.cash_flow_id !== 'all') params.cash_flow_id = parseInt(filters.cash_flow_id);
+      if (filters.budget_id && filters.budget_id !== 'all') params.budget_id = parseInt(filters.budget_id);
+      if (filters.deparment_id && filters.deparment_id !== 'all') params.deparment_id = parseInt(filters.deparment_id);
+      if (filters.is_paid && filters.is_paid !== 'all') params.is_paid = filters.is_paid === 'true';
+      if (filters.have_documents && filters.have_documents !== 'all') params.have_documents = filters.have_documents === 'true';
+      if (filters.is_revenue && filters.is_revenue !== 'all') params.is_revenue = filters.is_revenue === 'true';
+      if (filters.amount_min) params.amount_min = parseFloat(filters.amount_min);
+      if (filters.amount_max) params.amount_max = parseFloat(filters.amount_max);
 
       const response = await TransactionService.getAll(params);
 
@@ -121,7 +160,7 @@ const Transactions = () => {
 
   const fetchCashFlows = async () => {
     try {
-      const response = await CashFlowService.getAll({ limit: 100 });
+      const response = await CashFlowService.getAll({ limit: 1000 });
       if (response.success) {
         const cashFlowData = response.data.cashFlows || response.data.cashFlow;
         setCashFlows(Array.isArray(cashFlowData) ? cashFlowData : []);
@@ -140,6 +179,18 @@ const Transactions = () => {
       }
     } catch (error) {
       console.error('Error fetching budgets:', error);
+    }
+  };
+
+  const fetchDepartments = async () => {
+    try {
+      const response = await DepartmentService.getAll({ limit: 100 });
+      if (response.success) {
+        const departmentData = response.data.departments || response.data.department;
+        setDepartments(Array.isArray(departmentData) ? departmentData : []);
+      }
+    } catch (error) {
+      console.error('Error fetching departments:', error);
     }
   };
 
@@ -168,6 +219,7 @@ const Transactions = () => {
   useEffect(() => {
     fetchCashFlows();
     fetchBudgets();
+    fetchDepartments();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -260,15 +312,30 @@ const Transactions = () => {
       amount: '',
       transaction_day: '',
     });
+    setOpenCashFlowPopover(false);
+    setOpenBudgetPopover(false);
+    setCashFlowSearch('');
+    setBudgetSearch('');
   };
 
   const clearFilters = () => {
     setFilters({
       start_date: '',
       end_date: '',
-      cash_flow_id: '',
-      budget_id: '',
+      cash_flow_id: 'all',
+      budget_id: 'all',
+      deparment_id: 'all',
+      is_paid: 'all',
+      have_documents: 'all',
+      is_revenue: 'all',
+      amount_min: '',
+      amount_max: '',
     });
+    setOpenFilterCashFlowPopover(false);
+    setOpenFilterBudgetPopover(false);
+    setFilterCashFlowSearch('');
+    setFilterBudgetSearch('');
+    setFilterDepartmentSearch('');
   };
 
   const formatCurrency = (amount: string | number) => {
@@ -282,6 +349,45 @@ const Transactions = () => {
   const getAmountColor = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
     return numAmount >= 0 ? 'text-success' : 'text-destructive';
+  };
+
+  const getCashFlowDisplayName = (cashFlow: CashFlow) => {
+    return `${cashFlow.name} (${cashFlow.code})`;
+  };
+
+  const getBudgetDisplayName = (budget: Budget) => {
+    return `${budget.name} (${budget.code})`;
+  };
+
+  const findCashFlowById = (id: string) => {
+    return cashFlows.find(cf => cf.id.toString() === id);
+  };
+
+  const findBudgetById = (id: string) => {
+    return budgets.find(b => b.id.toString() === id);
+  };
+
+  const filterCashFlows = (search: string) => {
+    if (!search) return cashFlows;
+    return cashFlows.filter(cf => 
+      cf.name.toLowerCase().includes(search.toLowerCase()) ||
+      cf.code.toLowerCase().includes(search.toLowerCase())
+    );
+  };
+
+  const filterBudgets = (search: string) => {
+    if (!search) return budgets;
+    return budgets.filter(b => 
+      b.name.toLowerCase().includes(search.toLowerCase()) ||
+      b.code.toLowerCase().includes(search.toLowerCase())
+    );
+  };
+
+  const filterDepartments = (search: string) => {
+    if (!search) return departments;
+    return departments.filter(dept => 
+      dept.name.toLowerCase().includes(search.toLowerCase())
+    );
   };
 
   const handlePageChange = (newPage: number) => {
@@ -395,7 +501,17 @@ const Transactions = () => {
                       <SelectValue placeholder="Chọn dòng tiền" />
                     </SelectTrigger>
                     <SelectContent>
-                      {cashFlows.map((cashFlow) => (
+                      <div className="px-2 py-1">
+                        <Input
+                          placeholder="Tìm kiếm dòng tiền..."
+                          value={cashFlowSearch}
+                          onChange={(e) => setCashFlowSearch(e.target.value)}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="h-8"
+                        />
+                      </div>
+                      {filterCashFlows(cashFlowSearch).map((cashFlow) => (
                         <SelectItem key={cashFlow.id} value={cashFlow.id.toString()}>
                           {cashFlow.name} ({cashFlow.code})
                         </SelectItem>
@@ -410,7 +526,17 @@ const Transactions = () => {
                       <SelectValue placeholder="Chọn ngân sách" />
                     </SelectTrigger>
                     <SelectContent>
-                      {budgets.map((budget) => (
+                      <div className="px-2 py-1">
+                        <Input
+                          placeholder="Tìm kiếm ngân sách..."
+                          value={budgetSearch}
+                          onChange={(e) => setBudgetSearch(e.target.value)}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="h-8"
+                        />
+                      </div>
+                      {filterBudgets(budgetSearch).map((budget) => (
                         <SelectItem key={budget.id} value={budget.id.toString()}>
                           {budget.name} ({budget.code})
                         </SelectItem>
@@ -469,7 +595,8 @@ const Transactions = () => {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Row 1 */}
             <div className="grid gap-2">
               <Label htmlFor="start_date">Từ ngày</Label>
               <Input
@@ -489,16 +616,48 @@ const Transactions = () => {
               />
             </div>
             <div className="grid gap-2">
+              <Label htmlFor="amount_min">Số tiền từ</Label>
+              <Input
+                id="amount_min"
+                type="number"
+                placeholder="VD: 1000000"
+                value={filters.amount_min}
+                onChange={(e) => setFilters({ ...filters, amount_min: e.target.value })}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="amount_max">Số tiền đến</Label>
+              <Input
+                id="amount_max"
+                type="number"
+                placeholder="VD: 10000000"
+                value={filters.amount_max}
+                onChange={(e) => setFilters({ ...filters, amount_max: e.target.value })}
+              />
+            </div>
+            
+            {/* Row 2 */}
+            <div className="grid gap-2">
               <Label htmlFor="filter_cash_flow">Dòng tiền</Label>
               <Select value={filters.cash_flow_id} onValueChange={(value) => setFilters({ ...filters, cash_flow_id: value })}>
                 <SelectTrigger>
                   <SelectValue placeholder="Tất cả dòng tiền" />
                 </SelectTrigger>
                 <SelectContent>
-                  {/* <SelectItem value="All">Tất cả dòng tiền</SelectItem> */}
-                  {cashFlows.map((cashFlow) => (
+                  <div className="px-2 py-1">
+                    <Input
+                      placeholder="Tìm kiếm dòng tiền..."
+                      value={filterCashFlowSearch}
+                      onChange={(e) => setFilterCashFlowSearch(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="h-8"
+                    />
+                  </div>
+                  <SelectItem value="all">Tất cả dòng tiền</SelectItem>
+                  {filterCashFlows(filterCashFlowSearch).map((cashFlow) => (
                     <SelectItem key={cashFlow.id} value={cashFlow.id.toString()}>
-                      {cashFlow.name}
+                      {cashFlow.name} ({cashFlow.code})
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -511,12 +670,89 @@ const Transactions = () => {
                   <SelectValue placeholder="Tất cả ngân sách" />
                 </SelectTrigger>
                 <SelectContent>
-                  {/* <SelectItem value="">Tất cả ngân sách</SelectItem> */}
-                  {budgets.map((budget) => (
+                  <div className="px-2 py-1">
+                    <Input
+                      placeholder="Tìm kiếm ngân sách..."
+                      value={filterBudgetSearch}
+                      onChange={(e) => setFilterBudgetSearch(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="h-8"
+                    />
+                  </div>
+                  <SelectItem value="all">Tất cả ngân sách</SelectItem>
+                  {filterBudgets(filterBudgetSearch).map((budget) => (
                     <SelectItem key={budget.id} value={budget.id.toString()}>
-                      {budget.name}
+                      {budget.name} ({budget.code})
                     </SelectItem>
                   ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="filter_department">Phòng ban</Label>
+              <Select value={filters.deparment_id} onValueChange={(value) => setFilters({ ...filters, deparment_id: value })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Tất cả phòng ban" />
+                </SelectTrigger>
+                <SelectContent>
+                  <div className="px-2 py-1">
+                    <Input
+                      placeholder="Tìm kiếm phòng ban..."
+                      value={filterDepartmentSearch}
+                      onChange={(e) => setFilterDepartmentSearch(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="h-8"
+                    />
+                  </div>
+                  <SelectItem value="all">Tất cả phòng ban</SelectItem>
+                  {filterDepartments(filterDepartmentSearch).map((department) => (
+                    <SelectItem key={department.id} value={department.id.toString()}>
+                      {department.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="filter_is_revenue">Thu chi</Label>
+              <Select value={filters.is_revenue} onValueChange={(value) => setFilters({ ...filters, is_revenue: value })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Tất cả" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tất cả</SelectItem>
+                  <SelectItem value="true">Doanh thu</SelectItem>
+                  <SelectItem value="false">Chi phí</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            {/* Row 3 */}
+            <div className="grid gap-2">
+              <Label htmlFor="filter_is_paid">Chi phí</Label>
+              <Select value={filters.is_paid} onValueChange={(value) => setFilters({ ...filters, is_paid: value })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Tất cả" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tất cả</SelectItem>
+                  <SelectItem value="true">Đã chi</SelectItem>
+                  <SelectItem value="false">Chưa chi</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="filter_have_documents">Chứng từ</Label>
+              <Select value={filters.have_documents} onValueChange={(value) => setFilters({ ...filters, have_documents: value })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Tất cả" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tất cả</SelectItem>
+                  <SelectItem value="true">Đủ chứng từ</SelectItem>
+                  <SelectItem value="false">Thiếu chứng từ</SelectItem>
                 </SelectContent>
               </Select>
             </div>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Edit, Trash2, TrendingUp } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, TrendingUp, Filter } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -53,6 +53,10 @@ const Budgets = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState<Budget | null>(null);
+  const [filters, setFilters] = useState({
+    budget_type_id: '',
+  });
+  const [budgetTypeSearch, setBudgetTypeSearch] = useState('');
   const [formData, setFormData] = useState({
     name: '',
     code: '',
@@ -65,11 +69,16 @@ const Budgets = () => {
   const fetchBudgets = async () => {
     try {
       setLoading(true);
-      const response = await BudgetService.getAll({
+      const params: any = {
         page,
         limit: itemsPerPage,
         search: search || undefined,
-      });
+      };
+
+      // Add filters
+      if (filters.budget_type_id) params.budget_type_id = parseInt(filters.budget_type_id);
+
+      const response = await BudgetService.getAll(params);
 
       if (response.success) {
         const budgetData = response.data.budgets || response.data.budget;
@@ -124,15 +133,24 @@ const Budgets = () => {
 
   // Debounce search effect - chỉ gọi khi search thay đổi
   useEffect(() => {
-    
+    if (search === '') {
+      setPage(1);
+      fetchBudgets();
+      return;
+    }
 
     const timer = setTimeout(() => {
-      setPage(page); // Reset to first page when searching
+      setPage(1); // Reset to first page when searching
       fetchBudgets();
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [search, page]);
+  }, [search]);
+
+  // Fetch budgets when page or filters change
+  useEffect(() => {
+    fetchBudgets();
+  }, [page, filters]);
 
   // Fetch reference data chỉ 1 lần khi component mount
   useEffect(() => {
@@ -230,6 +248,21 @@ const Budgets = () => {
       department_id: '',
       target_report: 'expense',
     });
+  };
+
+  const clearFilters = () => {
+    setFilters({
+      budget_type_id: '',
+    });
+    setBudgetTypeSearch('');
+  };
+
+  // Helper function for search filtering
+  const filterBudgetTypes = (types: BudgetType[], search: string) => {
+    if (!search) return types;
+    return types.filter(type =>
+      type.name?.toLowerCase().includes(search.toLowerCase())
+    );
   };
 
   const handlePageChange = (newPage: number) => {
@@ -393,6 +426,51 @@ const Budgets = () => {
           </DialogContent>
         </Dialog>
       </div>
+
+      {/* Filters */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Filter className="h-5 w-5" />
+            Bộ lọc
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="filter_budget_type">Loại ngân sách</Label>
+              <Select value={filters.budget_type_id || "all"} onValueChange={(value) => setFilters({ ...filters, budget_type_id: value === "all" ? "" : value })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Tất cả loại ngân sách" />
+                </SelectTrigger>
+                <SelectContent>
+                  <div className="p-2">
+                    <Input
+                      placeholder="Tìm kiếm loại ngân sách..."
+                      value={budgetTypeSearch}
+                      onChange={(e) => setBudgetTypeSearch(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="mb-2"
+                    />
+                  </div>
+                  <SelectItem value="all">Tất cả loại ngân sách</SelectItem>
+                  {filterBudgetTypes(budgetTypes, budgetTypeSearch).map((type) => (
+                    <SelectItem key={type.id} value={type.id.toString()}>
+                      {type.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-end">
+              <Button variant="outline" onClick={clearFilters} className="w-full">
+                Xóa bộ lọc
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
