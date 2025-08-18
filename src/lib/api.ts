@@ -518,3 +518,63 @@ export class CashFlowTypeTargetService {
     return apiClient.delete<ApiResponse<void>>(`/api/cashflow-type-targets/${id}`);
   }
 }
+
+// Currency interfaces
+export interface Currency {
+  id: number;
+  name: string;
+  code: string;
+  symbol: string;
+  is_default: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCurrencyRequest {
+  name: string;
+  code: string;
+  symbol: string;
+  is_default?: boolean;
+}
+
+export interface UpdateCurrencyRequest {
+  name?: string;
+  code?: string;
+  symbol?: string;
+  is_default?: boolean;
+}
+
+export interface CurrencyListResponse {
+  currencies: Currency[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+// Currency service
+export class CurrencyService {
+  static async getAll(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  }) {
+    return apiClient.get<ApiResponse<CurrencyListResponse>>('/api/currencies', params);
+  }
+
+  static async getById(id: number) {
+    return apiClient.get<ApiResponse<Currency>>(`/api/currencies/${id}`);
+  }
+
+  static async create(data: CreateCurrencyRequest) {
+    return apiClient.post<ApiResponse<Currency>>('/api/currencies', data);
+  }
+
+  static async update(id: number, data: UpdateCurrencyRequest) {
+    return apiClient.put<ApiResponse<Currency>>(`/api/currencies/${id}`, data);
+  }
+
+  static async delete(id: number) {
+    return apiClient.delete<ApiResponse<void>>(`/api/currencies/${id}`);
+  }
+}
