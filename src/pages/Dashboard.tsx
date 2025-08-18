@@ -1,4 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { PeriodService } from '@/lib/api';
+import { Label } from '@/components/ui/label';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2, DollarSign, Building2, FileText, Wallet } from 'lucide-react';
@@ -121,7 +125,7 @@ const Dashboard = () => {
 
   // Filter state
   const [overviewFilter, setOverviewFilter] = useState({ start_date: '', end_date: '' });
-  const [trendFilter, setTrendFilter] = useState({ start_date: '', end_date: '', period: 'month', deparment_id: '' });
+  const [trendFilter, setTrendFilter] = useState({ start_date: '', end_date: '', period_id: 'all', deparment_id: '' });
   const [cashFLStatsFilter, setCashFLStatsFilter] = useState({ start_date: '', end_date: '', deparment_id: '' });
   const [topDepartmentsFilter, setTopDepartmentsFilter] = useState({ start_date: '', end_date: '', limit: '10' });
   const [budgetUtilizationFilter, setBudgetUtilizationFilter] = useState({ start_date: '', end_date: '', budget_type_id: '' });
@@ -170,6 +174,37 @@ const Dashboard = () => {
   const departmentOptions = departments.map(d => ({ value: d.id.toString(), label: d.name }));
   const budgetTypeOptions = budgetTypes.map(b => ({ value: b.id.toString(), label: b.name }));
   const cashFlowTypeOptions = cashFlowTypes.map(c => ({ value: c.id.toString(), label: c.name }));
+
+  // Periods state and fetch
+  const [periods, setPeriods] = useState<any[]>([]);
+  const [filterPeriodSearch, setFilterPeriodSearch] = useState('');
+  useEffect(() => {
+    const fetchPeriods = async () => {
+      try {
+        // Thay bằng PeriodService.getAll nếu có
+        const response = await PeriodService.getAll({ limit: 100 });
+        if (response.success) {
+          const periodData = response.data.periods || [];
+          setPeriods(Array.isArray(periodData) ? periodData : []);
+        }
+      } catch (error) {
+        setPeriods([]);
+      }
+    };
+    fetchPeriods();
+  }, []);
+
+  // Period options for select
+  const periodOptions = [
+    { value: 'all', label: 'Tất cả kỳ' },
+    ...periods
+      .filter(p =>
+        !filterPeriodSearch ||
+        (p.name && p.name.toLowerCase().includes(filterPeriodSearch.toLowerCase())) ||
+        (p.code && p.code.toLowerCase().includes(filterPeriodSearch.toLowerCase()))
+      )
+      .map(p => ({ value: p.id.toString(), label: p.code ? `${p.name} (${p.code})` : p.name }))
+  ];
 
   // Helper for filter onChange
   function handleFilterChange<T>(setter: React.Dispatch<React.SetStateAction<T>>) {
@@ -224,12 +259,35 @@ const Dashboard = () => {
   ];
   const trendFields = [
     {
-      type: "select" as const, name: "period", label: "Kỳ", options: [
-        { value: "day", label: "Ngày" },
-        { value: "week", label: "Tuần" },
-        { value: "month", label: "Tháng" },
-        { value: "year", label: "Năm" },
-      ]
+      type: "select" as const,
+      name: "period_id",
+      label: "Kỳ",
+      options: periodOptions,
+      render: ({ value, onChange }) => (
+        <div className="grid gap-2">
+          <Label htmlFor="filter_period">Kỳ</Label>
+          <Select value={value} onValueChange={onChange}>
+            <SelectTrigger>
+              <SelectValue placeholder="Tất cả kỳ" />
+            </SelectTrigger>
+            <SelectContent>
+              <div className="px-2 py-1">
+                <Input
+                  placeholder="Tìm kiếm kỳ..."
+                  value={filterPeriodSearch}
+                  onChange={e => setFilterPeriodSearch(e.target.value)}
+                  onKeyDown={e => e.stopPropagation()}
+                  onClick={e => e.stopPropagation()}
+                  className="h-8"
+                />
+              </div>
+              {periodOptions.map(opt => (
+                <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )
     },
     { type: "date" as const, name: "start_date", label: "Từ ngày" },
     { type: "date" as const, name: "end_date", label: "Đến ngày" },
@@ -285,12 +343,13 @@ const Dashboard = () => {
     const fetchTrendData = async () => {
       try {
         setLoadingTrend(true);
+
         const response = await DashboardService.getTransactionTrends({
           start_date: trendFilter.start_date,
           end_date: trendFilter.end_date,
-          period: trendFilter.period as 'day' | 'week' | 'month' | 'year',
+          period_id: trendFilter.period_id && trendFilter.period_id !== 'all' ? Number(trendFilter.period_id) : undefined,
           deparment_id: trendFilter.deparment_id ? Number(trendFilter.deparment_id) : undefined,
-        });
+        } as any);
         setTransactionTrends(response.data.trends || []);
         console.log('Transaction Trends:', response.data.trends);
       } catch (error) {
@@ -304,7 +363,7 @@ const Dashboard = () => {
       }
     };
     fetchTrendData();
-  }, [toast, t, trendFilter.start_date, trendFilter.end_date, trendFilter.period, trendFilter.deparment_id]);
+  }, [toast, t, trendFilter.start_date, trendFilter.end_date, trendFilter.period_id, trendFilter.deparment_id]);
 
   // Fetch CashFlow Stats
   useEffect(() => {

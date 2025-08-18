@@ -57,12 +57,14 @@ import {
   TransactionService,
   CashFlowService,
   BudgetService,
+  BudgetTypeService,
   DepartmentService,
   CurrencyService,
   PeriodService,
   type Transaction,
   type CashFlow,
   type Budget,
+  type BudgetType,
   type Department,
   type Currency
 } from '@/lib/api';
@@ -81,6 +83,7 @@ const Transactions = () => {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [cashFlows, setCashFlows] = useState<CashFlow[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [budgetTypes, setBudgetTypes] = useState<BudgetType[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
@@ -129,6 +132,7 @@ const Transactions = () => {
   const [budgetSearch, setBudgetSearch] = useState('');
   const [filterCashFlowSearch, setFilterCashFlowSearch] = useState('');
   const [filterBudgetSearch, setFilterBudgetSearch] = useState('');
+  const [filterBudgetTypeSearch, setFilterBudgetTypeSearch] = useState('');
   const [filterDepartmentSearch, setFilterDepartmentSearch] = useState('');
   const { toast } = useToast();
 
@@ -149,16 +153,16 @@ const Transactions = () => {
       if (filters.deparment_id && filters.deparment_id !== 'all') params.deparment_id = parseInt(filters.deparment_id);
       if (filters.cash_flow_type_id && filters.cash_flow_type_id !== 'all') params.cash_flow_type_id = parseInt(filters.cash_flow_type_id);
       if (filters.budget_type_id && filters.budget_type_id !== 'all') params.budget_type_id = parseInt(filters.budget_type_id);
+      if (filters.period_id && filters.period_id !== 'all') params.period_id = parseInt(filters.period_id);
       if (filters.is_paid && filters.is_paid !== 'all') params.is_paid = filters.is_paid === 'true';
       if (filters.have_documents && filters.have_documents !== 'all') params.have_documents = filters.have_documents === 'true';
       if (filters.is_revenue && filters.is_revenue !== 'all') params.is_revenue = filters.is_revenue === 'true';
       if (filters.amount_min) params.amount_min = parseFloat(filters.amount_min);
       if (filters.amount_max) params.amount_max = parseFloat(filters.amount_max);
-      // Note: period and limit are typically used for dashboard aggregation, not transaction filtering
+      if (filters.currency_id && filters.currency_id !== 'all') params.currency_id = parseInt(filters.currency_id);
 
       console.log('Fetching transactions with API params:', params);
       console.log('Current filters state:', filters);
-      if (filters.currency_id && filters.currency_id !== 'all') params.currency_id = parseInt(filters.currency_id);
 
 
       const response = await TransactionService.getAll(params);
@@ -246,6 +250,18 @@ const Transactions = () => {
       }
     } catch (error) {
       console.error('Error fetching budgets:', error);
+    }
+  };
+
+  const fetchBudgetTypes = async () => {
+    try {
+      const response = await BudgetTypeService.getAll({ limit: 100 });
+      if (response.success) {
+        const budgetTypeData = response.data.budgetTypes || response.data.budgetType;
+        setBudgetTypes(Array.isArray(budgetTypeData) ? budgetTypeData : []);
+      }
+    } catch (error) {
+      console.error('Error fetching budget types:', error);
     }
   };
 
@@ -361,10 +377,21 @@ const Transactions = () => {
   useEffect(() => {
     fetchCashFlows();
     fetchBudgets();
+    fetchBudgetTypes();
     fetchDepartments();
     fetchCurrencies();
     fetchPeriods();
   }, []);
+
+  // Reset budget_id khi budget_type_id thay đổi để tránh conflict
+  useEffect(() => {
+    if (filters.budget_type_id !== 'all' && filters.budget_id !== 'all') {
+      const selectedBudget = budgets.find(b => b.id.toString() === filters.budget_id);
+      if (selectedBudget && selectedBudget.budget_type_id?.toString() !== filters.budget_type_id) {
+        setFilters(prev => ({ ...prev, budget_id: 'all' }));
+      }
+    }
+  }, [filters.budget_type_id, budgets, filters.budget_id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -512,6 +539,7 @@ const Transactions = () => {
     setOpenFilterBudgetPopover(false);
     setFilterCashFlowSearch('');
     setFilterBudgetSearch('');
+    setFilterBudgetTypeSearch('');
     setFilterDepartmentSearch('');
   };
 
@@ -558,6 +586,35 @@ const Transactions = () => {
       b.name.toLowerCase().includes(search.toLowerCase()) ||
       b.code.toLowerCase().includes(search.toLowerCase())
     );
+  };
+
+  const filterBudgetTypes = (search: string) => {
+    if (!search) return budgetTypes;
+    return budgetTypes.filter(bt =>
+      bt.name.toLowerCase().includes(search.toLowerCase())
+    );
+  };
+
+  // Hàm lọc ngân sách theo loại ngân sách đã chọn và từ khóa tìm kiếm
+  const getFilteredBudgets = () => {
+    let filteredBudgets = budgets;
+
+    // Lọc theo loại ngân sách nếu đã chọn
+    if (filters.budget_type_id && filters.budget_type_id !== 'all') {
+      filteredBudgets = filteredBudgets.filter(budget =>
+        budget.budget_type_id && budget.budget_type_id.toString() === filters.budget_type_id
+      );
+    }
+
+    // Lọc theo từ khóa tìm kiếm
+    if (filterBudgetSearch) {
+      filteredBudgets = filteredBudgets.filter(b =>
+        b.name.toLowerCase().includes(filterBudgetSearch.toLowerCase()) ||
+        b.code.toLowerCase().includes(filterBudgetSearch.toLowerCase())
+      );
+    }
+
+    return filteredBudgets;
   };
 
   const filterDepartments = (search: string) => {
@@ -848,11 +905,14 @@ const Transactions = () => {
 
       {/* Filters */}
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div className="flex items-center gap-2">
             <Filter className="h-5 w-5" />
-            Bộ lọc
-          </CardTitle>
+            <CardTitle className="text-base">Bộ lọc</CardTitle>
+          </div>
+          <Button variant="outline" onClick={clearFilters} className="ml-auto">
+            Xóa bộ lọc
+          </Button>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -951,6 +1011,32 @@ const Transactions = () => {
               </Select>
             </div>
             <div className="grid gap-2">
+              <Label htmlFor="filter_budget_type">Loại ngân sách</Label>
+              <Select value={filters.budget_type_id} onValueChange={(value) => setFilters({ ...filters, budget_type_id: value, budget_id: 'all' })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Tất cả loại ngân sách" />
+                </SelectTrigger>
+                <SelectContent>
+                  <div className="px-2 py-1">
+                    <Input
+                      placeholder="Tìm kiếm loại ngân sách..."
+                      value={filterBudgetTypeSearch}
+                      onChange={(e) => setFilterBudgetTypeSearch(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="h-8"
+                    />
+                  </div>
+                  <SelectItem value="all">Tất cả loại ngân sách</SelectItem>
+                  {filterBudgetTypes(filterBudgetTypeSearch).map((budgetType) => (
+                    <SelectItem key={budgetType.id} value={budgetType.id.toString()}>
+                      {budgetType.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
               <Label htmlFor="filter_budget">Ngân sách</Label>
               <Select value={filters.budget_id} onValueChange={(value) => setFilters({ ...filters, budget_id: value })}>
                 <SelectTrigger>
@@ -968,7 +1054,7 @@ const Transactions = () => {
                     />
                   </div>
                   <SelectItem value="all">Tất cả ngân sách</SelectItem>
-                  {filterBudgets(filterBudgetSearch).map((budget) => (
+                  {getFilteredBudgets().map((budget) => (
                     <SelectItem key={budget.id} value={budget.id.toString()}>
                       {budget.name} ({budget.code})
                     </SelectItem>
@@ -1018,7 +1104,7 @@ const Transactions = () => {
 
             {/* Row 3 */}
             <div className="grid gap-2">
-              <Label htmlFor="filter_is_paid">Chi phí</Label>
+              <Label htmlFor="filter_is_paid">Đã chi</Label>
               <Select value={filters.is_paid} onValueChange={(value) => setFilters({ ...filters, is_paid: value })}>
                 <SelectTrigger>
                   <SelectValue placeholder="Tất cả" />
@@ -1043,11 +1129,8 @@ const Transactions = () => {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex items-end">
-              <Button variant="outline" onClick={clearFilters} className="w-full">
-                Xóa bộ lọc
-              </Button>
-            </div>
+            {/* Empty div để cân bằng grid */}
+            <div></div>
           </div>
         </CardContent>
       </Card>
