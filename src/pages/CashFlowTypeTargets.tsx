@@ -288,6 +288,8 @@ const CashFlowTypeTargets = () => {
     });
     setTargetAmountDisplay('');
     setMoneyType('revenue'); // Reset về thu
+    setCashFlowTypeSearch('');
+    setPeriodSearch('');
   };
 
   const clearFilters = () => {
@@ -295,8 +297,8 @@ const CashFlowTypeTargets = () => {
       cash_flow_type_id: '',
       period_id: '',
     });
-    setCashFlowTypeSearch('');
-    setPeriodSearch('');
+    setFilterCashFlowTypeSearch('');
+    setFilterPeriodSearch('');
   };
 
   // Helper functions for search filtering
@@ -442,7 +444,17 @@ const CashFlowTypeTargets = () => {
                       <SelectValue placeholder="Chọn loại dòng tiền" />
                     </SelectTrigger>
                     <SelectContent>
-                      {cashFlowTypes.map((type) => (
+                      <div className="px-2 py-1">
+                        <Input
+                          placeholder="Tìm kiếm loại dòng tiền..."
+                          value={cashFlowTypeSearch}
+                          onChange={(e) => setCashFlowTypeSearch(e.target.value)}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="h-8"
+                        />
+                      </div>
+                      {filterCashFlowTypes(cashFlowTypes, cashFlowTypeSearch).map((type) => (
                         <SelectItem key={type.id} value={type.id.toString()}>
                           {type.name} ({type.code})
                         </SelectItem>
@@ -457,8 +469,18 @@ const CashFlowTypeTargets = () => {
                       <SelectValue placeholder="Chọn kỳ báo cáo" />
                     </SelectTrigger>
                     <SelectContent>
+                      <div className="px-2 py-1">
+                        <Input
+                          placeholder="Tìm kiếm kỳ báo cáo..."
+                          value={periodSearch}
+                          onChange={(e) => setPeriodSearch(e.target.value)}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="h-8"
+                        />
+                      </div>
                       <div className="max-h-60 overflow-y-auto">
-                        {periods.map((period) => (
+                        {filterPeriods(periods, periodSearch).map((period) => (
                           <SelectItem key={period.id} value={period.id.toString()}>
                             {period.name}
                           </SelectItem>
@@ -545,20 +567,20 @@ const CashFlowTypeTargets = () => {
                   <SelectValue placeholder="Tất cả loại dòng tiền" />
                 </SelectTrigger>
                 <SelectContent>
-                  <div className="p-2">
+                  <div className="px-2 py-1">
                     <Input
                       placeholder="Tìm kiếm loại dòng tiền..."
-                      value={cashFlowTypeSearch}
-                      onChange={(e) => setCashFlowTypeSearch(e.target.value)}
+                      value={filterCashFlowTypeSearch}
+                      onChange={(e) => setFilterCashFlowTypeSearch(e.target.value)}
                       onKeyDown={(e) => e.stopPropagation()}
                       onClick={(e) => e.stopPropagation()}
-                      className="mb-2"
+                      className="h-8"
                     />
                   </div>
                   <SelectItem value="all">Tất cả loại dòng tiền</SelectItem>
-                  {filterCashFlowTypes(cashFlowTypes, cashFlowTypeSearch).map((type) => (
+                  {filterCashFlowTypes(cashFlowTypes, filterCashFlowTypeSearch).map((type) => (
                     <SelectItem key={type.id} value={type.id.toString()}>
-                      {type.name}
+                      {type.name} ({type.code})
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -571,19 +593,19 @@ const CashFlowTypeTargets = () => {
                   <SelectValue placeholder="Tất cả kỳ báo cáo" />
                 </SelectTrigger>
                 <SelectContent>
-                  <div className="p-2">
+                  <div className="px-2 py-1">
                     <Input
                       placeholder="Tìm kiếm kỳ báo cáo..."
-                      value={periodSearch}
-                      onChange={(e) => setPeriodSearch(e.target.value)}
+                      value={filterPeriodSearch}
+                      onChange={(e) => setFilterPeriodSearch(e.target.value)}
                       onKeyDown={(e) => e.stopPropagation()}
                       onClick={(e) => e.stopPropagation()}
-                      className="mb-2"
+                      className="h-8"
                     />
                   </div>
                   <div className="max-h-60 overflow-y-auto">
                     <SelectItem value="all">Tất cả kỳ báo cáo</SelectItem>
-                    {filterPeriods(periods, periodSearch).map((period) => (
+                    {filterPeriods(periods, filterPeriodSearch).map((period) => (
                       <SelectItem key={period.id} value={period.id.toString()}>
                         {period.name}
                       </SelectItem>

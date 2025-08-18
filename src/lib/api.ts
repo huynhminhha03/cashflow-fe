@@ -156,10 +156,17 @@ export interface Transaction {
   cash_flow_id: number;
   budget_id: number;
   description: string;
+  currency_id?: number | null;
+  partner_info?: string | null;
+  foreign_currency?: string | null;
+  exchange_value?: string | null;
   amount: string;
   transaction_day: string;
+  is_paid?: boolean;
+  have_documents?: boolean;
   CashFlow?: CashFlow;
   Budget?: Budget;
+  Currency?: Currency | null;
   createdAt: string;
   updatedAt: string;
 }

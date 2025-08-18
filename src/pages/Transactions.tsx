@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Edit, Trash2, Receipt, Filter, Calendar } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Receipt, Filter, Calendar, Eye } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -58,10 +58,13 @@ import {
   CashFlowService,
   BudgetService,
   DepartmentService,
+  CurrencyService,
+  PeriodService,
   type Transaction,
   type CashFlow,
   type Budget,
-  type Department
+  type Department,
+  type Currency
 } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { useLocation } from 'react-router-dom';
@@ -69,11 +72,18 @@ import { useLocation } from 'react-router-dom';
 const Transactions = () => {
   const location = useLocation();
   const [filtersReady, setFiltersReady] = useState(false);
+  const [totalAmount, setTotalAmount] = useState(0);
+  // Thêm state cho kỳ
+  const [periods, setPeriods] = useState([]);
+  const [filterPeriodSearch, setFilterPeriodSearch] = useState('');
+  const [viewingTransaction, setViewingTransaction] = useState<Transaction | null>(null);
+  const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [cashFlows, setCashFlows] = useState<CashFlow[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
+  const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -89,21 +99,28 @@ const Transactions = () => {
     deparment_id: 'all',
     cash_flow_type_id: 'all',
     budget_type_id: 'all',
-    period: '',
     limit: '',
+    period_id: 'all',
     is_paid: 'all',
     have_documents: 'all',
     is_revenue: 'all',
     amount_min: '',
     amount_max: '',
+    currency_id: 'all',
   });
   const [formData, setFormData] = useState({
     cash_flow_id: '',
     budget_id: '',
-    description: '',
+    currency_id: '',
+    partner_info: '',
+    foreign_currency: '',
+    exchange_value: '',
     amount: '',
     transaction_day: '',
+    is_paid: 'true',
+    have_documents: 'false',
   });
+  const [currencySearch, setCurrencySearch] = useState('');
   const [openCashFlowPopover, setOpenCashFlowPopover] = useState(false);
   const [openBudgetPopover, setOpenBudgetPopover] = useState(false);
   const [openFilterCashFlowPopover, setOpenFilterCashFlowPopover] = useState(false);
@@ -141,6 +158,8 @@ const Transactions = () => {
 
       console.log('Fetching transactions with API params:', params);
       console.log('Current filters state:', filters);
+      if (filters.currency_id && filters.currency_id !== 'all') params.currency_id = parseInt(filters.currency_id);
+
 
       const response = await TransactionService.getAll(params);
 
@@ -157,6 +176,12 @@ const Transactions = () => {
 
         setTransactions(processedData);
 
+        // Lấy tổng tiền từ API
+        if ('totalAmount' in response.data && typeof response.data.totalAmount === 'number') {
+          setTotalAmount(response.data.totalAmount);
+        } else {
+          setTotalAmount(0);
+        }
         const pagination = response.data.pagination;
         console.log('Pagination data:', pagination);
 
@@ -200,6 +225,18 @@ const Transactions = () => {
     }
   };
 
+  const fetchCurrencies = async () => {
+    try {
+      const response = await CurrencyService.getAll({ limit: 100 });
+      if (response.success) {
+        const currencyData = response.data.currencies;
+        setCurrencies(Array.isArray(currencyData) ? currencyData : []);
+      }
+    } catch (error) {
+      console.error('Error fetching currencies:', error);
+    }
+  };
+
   const fetchBudgets = async () => {
     try {
       const response = await BudgetService.getAll({ limit: 100 });
@@ -237,7 +274,7 @@ const Transactions = () => {
       budget_type_id: params.get('budget_type_id'),
       start_date: params.get('start_date'),
       end_date: params.get('end_date'),
-      period: params.get('period'),
+      period_id: params.get('period_id'),
       limit: params.get('limit')
     };
 
@@ -307,23 +344,51 @@ const Transactions = () => {
   }, [search]);
 
   // Fetch reference data chỉ 1 lần khi component mount
+  // Fetch periods
+  const fetchPeriods = async () => {
+    try {
+      // Thay bằng PeriodService.getAll nếu có
+      const response = await PeriodService.getAll({ limit: 100 });
+      if (response.success) {
+        const periodData = response.data.periods || [];
+        setPeriods(Array.isArray(periodData) ? periodData : []);
+      }
+    } catch (error) {
+      console.error('Error fetching periods:', error);
+    }
+  };
+
   useEffect(() => {
     fetchCashFlows();
     fetchBudgets();
     fetchDepartments();
+    fetchCurrencies();
+    fetchPeriods();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     try {
-      const submitData = {
+      const submitData: any = {
         ...formData,
         cash_flow_id: parseInt(formData.cash_flow_id),
         budget_id: parseInt(formData.budget_id),
-        amount: formData.amount, // Keep as string
+        currency_id: formData.currency_id ? parseInt(formData.currency_id) : null,
+        is_paid: formData.is_paid === 'true',
+        have_documents: formData.have_documents === 'true',
       };
-
+      // Conditional logic for VND
+      const selectedCurrency = currencies.find(c => c.id.toString() === formData.currency_id);
+      if (selectedCurrency && selectedCurrency.code !== 'VND') {
+        submitData.foreign_currency = formData.foreign_currency;
+        submitData.exchange_value = formData.exchange_value;
+        submitData.amount = '';
+      } else {
+        submitData.amount = formData.amount;
+        submitData.foreign_currency = '';
+        submitData.exchange_value = '';
+      }
       if (editingTransaction) {
         const response = await TransactionService.update(editingTransaction.id, submitData);
         if (response.success) {
@@ -347,9 +412,14 @@ const Transactions = () => {
       setFormData({
         cash_flow_id: '',
         budget_id: '',
-        description: '',
+        currency_id: '',
+        partner_info: '',
+        foreign_currency: '',
+        exchange_value: '',
         amount: '',
         transaction_day: '',
+        is_paid: 'true',
+        have_documents: 'false',
       });
       fetchTransactions();
     } catch (error) {
@@ -364,11 +434,16 @@ const Transactions = () => {
   const handleEdit = (transaction: Transaction) => {
     setEditingTransaction(transaction);
     setFormData({
-      cash_flow_id: transaction.cash_flow_id.toString(),
-      budget_id: transaction.budget_id.toString(),
-      description: transaction.description,
-      amount: transaction.amount,
-      transaction_day: transaction.transaction_day,
+      cash_flow_id: transaction.cash_flow_id?.toString() || '',
+      budget_id: transaction.budget_id?.toString() || '',
+      currency_id: transaction.currency_id?.toString() || '',
+      partner_info: transaction.partner_info || '',
+      foreign_currency: transaction.foreign_currency || '',
+      exchange_value: transaction.exchange_value || '',
+      amount: transaction.amount || '',
+      transaction_day: transaction.transaction_day || '',
+      is_paid: transaction.is_paid ? 'true' : 'false',
+      have_documents: transaction.have_documents ? 'true' : 'false',
     });
     setIsDialogOpen(true);
   };
@@ -399,14 +474,20 @@ const Transactions = () => {
     setFormData({
       cash_flow_id: '',
       budget_id: '',
-      description: '',
+      currency_id: '',
+      partner_info: '',
+      foreign_currency: '',
+      exchange_value: '',
       amount: '',
       transaction_day: '',
+      is_paid: 'true',
+      have_documents: 'false',
     });
     setOpenCashFlowPopover(false);
     setOpenBudgetPopover(false);
     setCashFlowSearch('');
     setBudgetSearch('');
+    setCurrencySearch('');
   };
 
   const clearFilters = () => {
@@ -418,13 +499,14 @@ const Transactions = () => {
       deparment_id: 'all',
       cash_flow_type_id: 'all',
       budget_type_id: 'all',
-      period: '',
       limit: '',
+      period_id: 'all',
       is_paid: 'all',
       have_documents: 'all',
       is_revenue: 'all',
       amount_min: '',
       amount_max: '',
+      currency_id: 'all',
     });
     setOpenFilterCashFlowPopover(false);
     setOpenFilterBudgetPopover(false);
@@ -640,25 +722,108 @@ const Transactions = () => {
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="description">Mô tả</Label>
-                  <Textarea
-                    id="description"
-                    value={formData.description}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    placeholder="Mô tả chi tiết về giao dịch"
-                    required
-                  />
+                  <Label htmlFor="currency_id">Loại tiền</Label>
+                  <Select value={formData.currency_id} onValueChange={(value) => setFormData({ ...formData, currency_id: value })}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Chọn loại tiền" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <div className="px-2 py-1">
+                        <Input
+                          placeholder="Tìm kiếm loại tiền..."
+                          value={currencySearch}
+                          onChange={(e) => setCurrencySearch(e.target.value)}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="h-8"
+                        />
+                      </div>
+                      {currencies.filter(c => c.code.toLowerCase().includes(currencySearch.toLowerCase()) || c.name.toLowerCase().includes(currencySearch.toLowerCase())).map((currency) => (
+                        <SelectItem key={currency.id} value={currency.id.toString()}>
+                          {currency.name} ({currency.code})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="amount">Số tiền</Label>
+                  <Label htmlFor="partner_info">Đối tác</Label>
                   <Input
-                    id="amount"
-                    type="number"
-                    value={formData.amount}
-                    onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                    placeholder="Nhập số tiền "
-                    required
+                    id="partner_info"
+                    value={formData.partner_info}
+                    onChange={(e) => setFormData({ ...formData, partner_info: e.target.value })}
+                    placeholder="Tên đối tác, thông tin liên quan"
                   />
+                </div>
+                {/* Conditional fields for currency */}
+                {(() => {
+                  const selectedCurrency = currencies.find(c => c.id.toString() === formData.currency_id);
+                  if (selectedCurrency && selectedCurrency.code !== 'VND') {
+                    return (
+                      <>
+                        <div className="grid gap-2">
+                          <Label htmlFor="foreign_currency">Số tiền ngoại tệ</Label>
+                          <Input
+                            id="foreign_currency"
+                            type="number"
+                            value={formData.foreign_currency}
+                            onChange={(e) => setFormData({ ...formData, foreign_currency: e.target.value })}
+                            placeholder="Nhập số tiền ngoại tệ"
+                            required
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="exchange_value">Tỷ giá</Label>
+                          <Input
+                            id="exchange_value"
+                            type="number"
+                            value={formData.exchange_value}
+                            onChange={(e) => setFormData({ ...formData, exchange_value: e.target.value })}
+                            placeholder="Nhập tỷ giá"
+                            required
+                          />
+                        </div>
+                      </>
+                    );
+                  } else {
+                    return (
+                      <div className="grid gap-2">
+                        <Label htmlFor="amount">Số tiền (VND)</Label>
+                        <Input
+                          id="amount"
+                          type="number"
+                          value={formData.amount}
+                          onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                          placeholder="Nhập số tiền VND"
+                          required
+                        />
+                      </div>
+                    );
+                  }
+                })()}
+                <div className="grid gap-2">
+                  <Label htmlFor="is_paid">Đã chi</Label>
+                  <Select value={formData.is_paid} onValueChange={(value) => setFormData({ ...formData, is_paid: value })}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Trạng thái chi" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="true">Đã chi</SelectItem>
+                      <SelectItem value="false">Chưa chi</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="have_documents">Chứng từ</Label>
+                  <Select value={formData.have_documents} onValueChange={(value) => setFormData({ ...formData, have_documents: value })}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Trạng thái chứng từ" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="true">Đủ chứng từ</SelectItem>
+                      <SelectItem value="false">Thiếu chứng từ</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="transaction_day">Ngày giao dịch</Label>
@@ -691,6 +856,33 @@ const Transactions = () => {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Filter kỳ */}
+            <div className="grid gap-2">
+              <Label htmlFor="filter_period">Kỳ</Label>
+              <Select value={filters.period_id} onValueChange={(value) => setFilters({ ...filters, period_id: value })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Tất cả kỳ" />
+                </SelectTrigger>
+                <SelectContent>
+                  <div className="px-2 py-1">
+                    <Input
+                      placeholder="Tìm kiếm kỳ..."
+                      value={filterPeriodSearch}
+                      onChange={(e) => setFilterPeriodSearch(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="h-8"
+                    />
+                  </div>
+                  <SelectItem value="all">Tất cả kỳ</SelectItem>
+                  {periods.filter(p => p.name?.toLowerCase().includes(filterPeriodSearch.toLowerCase()) || p.code?.toLowerCase().includes(filterPeriodSearch.toLowerCase())).map((period) => (
+                    <SelectItem key={period.id} value={period.id.toString()}>
+                      {period.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             {/* Row 1 */}
             <div className="grid gap-2">
               <Label htmlFor="start_date">Từ ngày</Label>
@@ -862,12 +1054,20 @@ const Transactions = () => {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Receipt className="h-5 w-5" />
-            Danh sách giao dịch
-          </CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <Receipt className="h-5 w-5" />
+              Danh sách giao dịch
+            </CardTitle>
+            <div className="min-w-[220px] flex justify-end">
+              <div className="bg-success/10 border border-success rounded-lg px-4 py-2 flex flex-col items-end shadow-sm">
+                <span className="text-xs text-muted-foreground font-medium">Tổng tiền</span>
+                <span className="font-bold text-success text-lg">{formatCurrency(totalAmount)}</span>
+              </div>
+            </div>
+          </div>
           <CardDescription>
-            Tổng cộng {total} giao dịch{totalPages > 1 ? ` - Trang ${page}/${totalPages}` : ''}
+            Tổng cộng <span className="font-bold text-primary">{total}</span> giao dịch{totalPages > 1 ? ` - Trang ${page}/${totalPages}` : ''}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -895,7 +1095,12 @@ const Transactions = () => {
                   <TableHead>Mô tả</TableHead>
                   <TableHead>Dòng tiền</TableHead>
                   <TableHead>Ngân sách</TableHead>
+                  <TableHead>Đối tác</TableHead>
                   <TableHead>Số tiền</TableHead>
+                  <TableHead>Tỷ giá</TableHead>
+                  <TableHead>Loại tiền</TableHead>
+                  <TableHead>Đã chi</TableHead>
+                  <TableHead>Chứng từ</TableHead>
                   <TableHead>Ngày giao dịch</TableHead>
                   <TableHead className="text-right">Thao tác</TableHead>
                 </TableRow>
@@ -911,55 +1116,141 @@ const Transactions = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  transactions.map((transaction) => (
-                    <TableRow key={transaction.id}>
-                      <TableCell className="max-w-xs">
-                        <div className="truncate">{transaction.description}</div>
-                      </TableCell>
-                      <TableCell>
-                        <div>
-                          <div className="font-medium">{transaction.CashFlow?.name || 'N/A'}</div>
-                          <div className="text-sm text-muted-foreground">
-                            {transaction.CashFlow?.Department?.name}
+                  transactions.map((transaction) => {
+                    const currency = transaction.Currency;
+                    const isVND = currency?.code === 'VND';
+                    return (
+                      <TableRow key={transaction.id}>
+                        <TableCell className="max-w-xs">
+                          <div className="truncate">{transaction.description}</div>
+                        </TableCell>
+                        <TableCell>
+                          <div>
+                            <div className="font-medium">{transaction.CashFlow?.name || 'N/A'}</div>
+                            <div className="text-sm text-muted-foreground">
+                              {transaction.CashFlow?.Department?.name}
+                            </div>
                           </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div>
-                          <div className="font-medium">{transaction.Budget?.name || 'N/A'}</div>
-                          <div className="text-sm text-muted-foreground">
-                            {transaction.Budget?.BudgetType?.name}
+                        </TableCell>
+                        <TableCell>
+                          <div>
+                            <div className="font-medium">{transaction.Budget?.name || 'N/A'}</div>
+                            <div className="text-sm text-muted-foreground">
+                              {transaction.Budget?.BudgetType?.name}
+                            </div>
                           </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className={`font-medium ${getAmountColor(transaction.amount)}`}>
-                          {formatCurrency(transaction.amount)}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        {new Date(transaction.transaction_day).toLocaleDateString('vi-VN')}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleEdit(transaction)}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => handleDelete(transaction.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))
+                        </TableCell>
+
+                        <TableCell>
+                          {transaction.partner_info || '-'}
+                        </TableCell>
+                        <TableCell>
+                          <div className={`font-medium ${getAmountColor(transaction.amount)}`}>
+                            {transaction.foreign_currency
+                              ? `${parseFloat(transaction.foreign_currency).toLocaleString()} ${currency?.code} | ${formatCurrency(transaction.amount)}`
+                              : formatCurrency(transaction.amount)}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {isVND ? '-' : transaction.exchange_value || '-'}
+                        </TableCell>
+                        <TableCell>
+                          {currency ? `${currency.name} (${currency.code})` : 'N/A'}
+                        </TableCell>
+                        <TableCell>
+                          {transaction.is_paid ? 'Đã chi' : 'Chưa chi'}
+                        </TableCell>
+                        <TableCell>
+                          {transaction.have_documents ? 'Đủ chứng từ' : 'Thiếu chứng từ'}
+                        </TableCell>
+                        <TableCell>
+                          {new Date(transaction.transaction_day).toLocaleDateString('vi-VN')}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex flex-col items-end gap-2">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => {
+                                setViewingTransaction(transaction);
+                                setIsViewDialogOpen(true);
+                              }}
+                              aria-label="Xem chi tiết"
+                            >
+                              <Eye className="h-5 w-5" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              onClick={() => handleEdit(transaction)}
+                              aria-label="Sửa"
+                            >
+                              <Edit className="h-5 w-5" />
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="icon"
+                              onClick={() => handleDelete(transaction.id)}
+                              aria-label="Xóa"
+                            >
+                              <Trash2 className="h-5 w-5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                        {/* Modal xem chi tiết giao dịch */}
+                        <Dialog open={isViewDialogOpen} onOpenChange={setIsViewDialogOpen}>
+                          <DialogContent className="max-w-lg">
+                            <DialogHeader>
+                              <DialogTitle>Chi tiết giao dịch</DialogTitle>
+                              <DialogDescription>Thông tin chi tiết về giao dịch</DialogDescription>
+                            </DialogHeader>
+                            {viewingTransaction && (
+                              <div className="space-y-4">
+                                <div>
+                                  <span className="font-semibold">Mô tả:</span> {viewingTransaction.description}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Dòng tiền:</span> {viewingTransaction.CashFlow?.name} ({viewingTransaction.CashFlow?.code})
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Ngân sách:</span> {viewingTransaction.Budget?.name} ({viewingTransaction.Budget?.code})
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Loại tiền:</span> {viewingTransaction.Currency ? `${viewingTransaction.Currency.name} (${viewingTransaction.Currency.code})` : 'N/A'}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Đối tác:</span> {viewingTransaction.partner_info || '-'}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Số tiền:</span> {viewingTransaction.foreign_currency
+                                    ? `${parseFloat(viewingTransaction.foreign_currency).toLocaleString()} ${viewingTransaction.Currency?.code} | ${formatCurrency(viewingTransaction.amount)}`
+                                    : formatCurrency(viewingTransaction.amount)}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Tỷ giá:</span> {viewingTransaction.exchange_value || '-'}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Đã chi:</span> {viewingTransaction.is_paid ? 'Đã chi' : 'Chưa chi'}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Chứng từ:</span> {viewingTransaction.have_documents ? 'Đủ chứng từ' : 'Thiếu chứng từ'}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Ngày giao dịch:</span> {new Date(viewingTransaction.transaction_day).toLocaleDateString('vi-VN')}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Tạo lúc:</span> {new Date(viewingTransaction.createdAt).toLocaleString('vi-VN')}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Cập nhật lúc:</span> {new Date(viewingTransaction.updatedAt).toLocaleString('vi-VN')}
+                                </div>
+                              </div>
+                            )}
+                          </DialogContent>
+                        </Dialog>
+                      </TableRow>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>

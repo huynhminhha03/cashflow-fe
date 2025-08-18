@@ -22,6 +22,13 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select';
+import {
   Pagination,
   PaginationContent,
   PaginationEllipsis,
@@ -43,6 +50,8 @@ const Periods = () => {
   const [periods, setPeriods] = useState<Period[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [year, setYear] = useState('all');
+  const [yearSearch, setYearSearch] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -63,12 +72,13 @@ const Periods = () => {
   const fetchPeriods = async () => {
     try {
       setLoading(true);
-      const response = await PeriodService.getAll({
+      const params: any = {
         page,
         limit: itemsPerPage,
         search: search || undefined,
-      });
-
+      };
+      if (year && year !== 'all') params.year = parseInt(year);
+      const response = await PeriodService.getAll(params);
       if (response.success) {
         const periodData = response.data.periods;
         setPeriods(Array.isArray(periodData) ? periodData : []);
@@ -125,21 +135,19 @@ const Periods = () => {
     fetchPeriods();
   }, [page]);
 
-  // Debounce search effect - chỉ gọi khi search thay đổi
+  // Debounce search effect - chỉ gọi khi search hoặc year thay đổi
   useEffect(() => {
-    if (search === '') {
+    if (search === '' && (year === 'all' || !year)) {
       setPage(1);
       fetchPeriods();
       return;
     }
-
     const timer = setTimeout(() => {
-      setPage(1); // Reset to first page when searching
+      setPage(1);
       fetchPeriods();
     }, 500);
-
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, year]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -568,6 +576,32 @@ const Periods = () => {
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-8"
               />
+            </div>
+            <div className="relative w-40">
+              <Label htmlFor="year" className="sr-only">Năm</Label>
+              <Select value={year} onValueChange={setYear}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Tất cả năm" />
+                </SelectTrigger>
+                <SelectContent>
+                  <div className="px-2 py-1">
+                    <Input
+                      placeholder="Tìm năm..."
+                      value={yearSearch}
+                      onChange={(e) => setYearSearch(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="h-8"
+                    />
+                  </div>
+                  <SelectItem value="all">Tất cả năm</SelectItem>
+                  {Array.from({ length: 11 }, (_, i) => (new Date().getFullYear() - i).toString())
+                    .filter(y => !yearSearch || y.includes(yearSearch))
+                    .map(y => (
+                      <SelectItem key={y} value={y}>{y}</SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
