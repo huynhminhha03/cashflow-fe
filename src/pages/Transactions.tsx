@@ -3,13 +3,13 @@ import { Plus, Search, Edit, Trash2, Receipt, Filter, Calendar } from 'lucide-re
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
 } from '@/components/ui/table';
 import {
   Dialog,
@@ -53,19 +53,22 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination';
-import { 
-  TransactionService, 
-  CashFlowService, 
-  BudgetService, 
+import {
+  TransactionService,
+  CashFlowService,
+  BudgetService,
   DepartmentService,
-  type Transaction, 
-  type CashFlow, 
+  type Transaction,
+  type CashFlow,
   type Budget,
   type Department
 } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { useLocation } from 'react-router-dom';
 
 const Transactions = () => {
+  const location = useLocation();
+  const [filtersReady, setFiltersReady] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [cashFlows, setCashFlows] = useState<CashFlow[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -84,6 +87,10 @@ const Transactions = () => {
     cash_flow_id: 'all',
     budget_id: 'all',
     deparment_id: 'all',
+    cash_flow_type_id: 'all',
+    budget_type_id: 'all',
+    period: '',
+    limit: '',
     is_paid: 'all',
     have_documents: 'all',
     is_revenue: 'all',
@@ -123,29 +130,52 @@ const Transactions = () => {
       if (filters.cash_flow_id && filters.cash_flow_id !== 'all') params.cash_flow_id = parseInt(filters.cash_flow_id);
       if (filters.budget_id && filters.budget_id !== 'all') params.budget_id = parseInt(filters.budget_id);
       if (filters.deparment_id && filters.deparment_id !== 'all') params.deparment_id = parseInt(filters.deparment_id);
+      if (filters.cash_flow_type_id && filters.cash_flow_type_id !== 'all') params.cash_flow_type_id = parseInt(filters.cash_flow_type_id);
+      if (filters.budget_type_id && filters.budget_type_id !== 'all') params.budget_type_id = parseInt(filters.budget_type_id);
       if (filters.is_paid && filters.is_paid !== 'all') params.is_paid = filters.is_paid === 'true';
       if (filters.have_documents && filters.have_documents !== 'all') params.have_documents = filters.have_documents === 'true';
       if (filters.is_revenue && filters.is_revenue !== 'all') params.is_revenue = filters.is_revenue === 'true';
       if (filters.amount_min) params.amount_min = parseFloat(filters.amount_min);
       if (filters.amount_max) params.amount_max = parseFloat(filters.amount_max);
+      // Note: period and limit are typically used for dashboard aggregation, not transaction filtering
+
+      console.log('Fetching transactions with API params:', params);
+      console.log('Current filters state:', filters);
 
       const response = await TransactionService.getAll(params);
 
+      console.log('API Response received:', response);
+
       if (response.success) {
         const transactionData = response.data.transactions || response.data.transaction;
-        setTransactions(Array.isArray(transactionData) ? transactionData : []);
+        console.log('Transaction data from API:', transactionData);
+        console.log('Is transaction data array?', Array.isArray(transactionData));
+
+        const processedData = Array.isArray(transactionData) ? transactionData : [];
+        console.log('Processed transaction data:', processedData);
+        console.log('Setting transactions to state with length:', processedData.length);
+
+        setTransactions(processedData);
+
         const pagination = response.data.pagination;
+        console.log('Pagination data:', pagination);
+
         if (pagination && typeof pagination === 'object') {
           if ('totalItems' in pagination) {
             setTotal(pagination.totalItems);
+            console.log('Set total items to:', pagination.totalItems);
           }
           if ('totalPages' in pagination) {
             setTotalPages(pagination.totalPages);
+            console.log('Set total pages to:', pagination.totalPages);
           }
           if ('itemsPerPage' in pagination) {
             setItemsPerPage(pagination.itemsPerPage);
+            console.log('Set items per page to:', pagination.itemsPerPage);
           }
         }
+      } else {
+        console.log('API response not successful:', response);
       }
     } catch (error) {
       toast({
@@ -194,10 +224,71 @@ const Transactions = () => {
     }
   };
 
+  // Handle URL query parameters
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+
+    // Get all possible parameters from URL
+    const urlParams = {
+      deparment_id: params.get('deparment_id'),
+      cash_flow_id: params.get('cash_flow_id'),
+      budget_id: params.get('budget_id'),
+      cash_flow_type_id: params.get('cash_flow_type_id'),
+      budget_type_id: params.get('budget_type_id'),
+      start_date: params.get('start_date'),
+      end_date: params.get('end_date'),
+      period: params.get('period'),
+      limit: params.get('limit')
+    };
+
+    // Debug log để kiểm tra parameters
+    console.log('URL Parameters:', urlParams);
+    console.log('Current filters:', filters);
+
+    let needsUpdate = false;
+    const newFilters = { ...filters };
+
+    // Update filters for each parameter if it exists and is different
+    Object.entries(urlParams).forEach(([key, value]) => {
+      if (value && value !== filters[key as keyof typeof filters]) {
+        (newFilters as any)[key] = value;
+        needsUpdate = true;
+      }
+    });
+
+    if (needsUpdate) {
+      console.log('Updating filters to:', newFilters);
+      setFilters(newFilters);
+      setPage(1);
+    }
+
+    // Always mark filters as ready after processing URL params
+    setFiltersReady(true);
+  }, [location.search]);
+
   // Fetch transactions when page or filters change
   useEffect(() => {
+    console.log('Fetch useEffect triggered:', { filtersReady, page, filters });
+    if (!filtersReady) {
+      console.log('Filters not ready, skipping fetch');
+      return;
+    }
+    console.log('Fetching transactions with filters:', filters);
+    setTransactions([]);
     fetchTransactions();
-  }, [page, filters]);
+  }, [page, filters, filtersReady]);
+
+  // Debug useEffect to monitor transactions state
+  useEffect(() => {
+    console.log('Transactions state changed:', {
+      transactions,
+      length: transactions.length,
+      loading,
+      filtersReady,
+      page,
+      total
+    });
+  }, [transactions, loading, filtersReady, page, total]);
 
   // Debounce search effect - chỉ gọi khi search thay đổi
   useEffect(() => {
@@ -224,7 +315,7 @@ const Transactions = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
       const submitData = {
         ...formData,
@@ -250,7 +341,7 @@ const Transactions = () => {
           });
         }
       }
-      
+
       setIsDialogOpen(false);
       setEditingTransaction(null);
       setFormData({
@@ -284,7 +375,7 @@ const Transactions = () => {
 
   const handleDelete = async (id: number) => {
     if (!confirm('Bạn có chắc chắn muốn xóa giao dịch này?')) return;
-    
+
     try {
       const response = await TransactionService.delete(id);
       if (response.success) {
@@ -325,6 +416,10 @@ const Transactions = () => {
       cash_flow_id: 'all',
       budget_id: 'all',
       deparment_id: 'all',
+      cash_flow_type_id: 'all',
+      budget_type_id: 'all',
+      period: '',
+      limit: '',
       is_paid: 'all',
       have_documents: 'all',
       is_revenue: 'all',
@@ -369,7 +464,7 @@ const Transactions = () => {
 
   const filterCashFlows = (search: string) => {
     if (!search) return cashFlows;
-    return cashFlows.filter(cf => 
+    return cashFlows.filter(cf =>
       cf.name.toLowerCase().includes(search.toLowerCase()) ||
       cf.code.toLowerCase().includes(search.toLowerCase())
     );
@@ -377,7 +472,7 @@ const Transactions = () => {
 
   const filterBudgets = (search: string) => {
     if (!search) return budgets;
-    return budgets.filter(b => 
+    return budgets.filter(b =>
       b.name.toLowerCase().includes(search.toLowerCase()) ||
       b.code.toLowerCase().includes(search.toLowerCase())
     );
@@ -385,7 +480,7 @@ const Transactions = () => {
 
   const filterDepartments = (search: string) => {
     if (!search) return departments;
-    return departments.filter(dept => 
+    return departments.filter(dept =>
       dept.name.toLowerCase().includes(search.toLowerCase())
     );
   };
@@ -405,8 +500,8 @@ const Transactions = () => {
     if (startPage > 1) {
       items.push(
         <PaginationItem key={1}>
-          <PaginationLink 
-            onClick={() => handlePageChange(1)} 
+          <PaginationLink
+            onClick={() => handlePageChange(1)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             1
@@ -430,8 +525,8 @@ const Transactions = () => {
             isActive={i === page}
             className={`
               cursor-pointer transition-all duration-200
-              ${i === page 
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm' 
+              ${i === page
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm'
                 : 'hover:bg-primary/10 hover:text-primary'
               }
             `}
@@ -452,8 +547,8 @@ const Transactions = () => {
       }
       items.push(
         <PaginationItem key={totalPages}>
-          <PaginationLink 
-            onClick={() => handlePageChange(totalPages)} 
+          <PaginationLink
+            onClick={() => handlePageChange(totalPages)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             {totalPages}
@@ -488,8 +583,8 @@ const Transactions = () => {
                   {editingTransaction ? 'Sửa giao dịch' : 'Thêm giao dịch mới'}
                 </DialogTitle>
                 <DialogDescription>
-                  {editingTransaction 
-                    ? 'Cập nhật thông tin giao dịch' 
+                  {editingTransaction
+                    ? 'Cập nhật thông tin giao dịch'
                     : 'Nhập thông tin để tạo giao dịch mới'}
                 </DialogDescription>
               </DialogHeader>
@@ -635,7 +730,7 @@ const Transactions = () => {
                 onChange={(e) => setFilters({ ...filters, amount_max: e.target.value })}
               />
             </div>
-            
+
             {/* Row 2 */}
             <div className="grid gap-2">
               <Label htmlFor="filter_cash_flow">Dòng tiền</Label>
@@ -728,7 +823,7 @@ const Transactions = () => {
                 </SelectContent>
               </Select>
             </div>
-            
+
             {/* Row 3 */}
             <div className="grid gap-2">
               <Label htmlFor="filter_is_paid">Chi phí</Label>
@@ -869,24 +964,24 @@ const Transactions = () => {
               </TableBody>
             </Table>
           )}
-          
+
           {totalPages > 1 && (
             <>
               {/* Divider */}
               <div className="border-t border-border/50 mt-6"></div>
-              
+
               <div className="mt-6 space-y-4">
                 {/* Pagination Controls */}
                 <div className="flex justify-center">
                   <Pagination>
                     <PaginationContent className="gap-1">
                       <PaginationItem>
-                        <PaginationPrevious 
+                        <PaginationPrevious
                           onClick={() => handlePageChange(page - 1)}
                           className={`
                             transition-all duration-200 
-                            ${page === 1 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === 1
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -894,12 +989,12 @@ const Transactions = () => {
                       </PaginationItem>
                       {renderPaginationItems()}
                       <PaginationItem>
-                        <PaginationNext 
+                        <PaginationNext
                           onClick={() => handlePageChange(page + 1)}
                           className={`
                             transition-all duration-200
-                            ${page === totalPages 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === totalPages
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -908,7 +1003,7 @@ const Transactions = () => {
                     </PaginationContent>
                   </Pagination>
                 </div>
-                
+
                 {/* Pagination Info */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
                   <div className="text-sm text-muted-foreground">
