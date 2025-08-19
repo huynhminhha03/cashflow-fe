@@ -968,6 +968,37 @@ const Transactions = () => {
                       onChange={(e) => setFilters({ ...filters, end_date: e.target.value })}
                     />
                   </div>
+                  {/* Filter số tiền từ */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="amount_min">Số tiền từ</Label>
+                    <Input
+                      id="amount_min"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Từ..."
+                      value={filters.amount_min ? Number(filters.amount_min).toLocaleString('vi-VN') : ''}
+                      onChange={(e) => {
+                        // Xóa ký tự không phải số
+                        const raw = e.target.value.replace(/[^\d]/g, '');
+                        setFilters({ ...filters, amount_min: raw });
+                      }}
+                    />
+                  </div>
+                  {/* Filter số tiền đến */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="amount_max">Số tiền đến</Label>
+                    <Input
+                      id="amount_max"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Đến..."
+                      value={filters.amount_max ? Number(filters.amount_max).toLocaleString('vi-VN') : ''}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/[^\d]/g, '');
+                        setFilters({ ...filters, amount_max: raw });
+                      }}
+                    />
+                  </div>
                   {/* Filter kỳ */}
                   <div className="grid gap-2">
                     <Label htmlFor="filter_period">Kỳ</Label>
