@@ -999,6 +999,23 @@ const Transactions = () => {
                       }}
                     />
                   </div>
+                  {/* Filter loại tiền */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_currency">Loại tiền</Label>
+                    <Select value={filters.currency_id} onValueChange={(value) => setFilters({ ...filters, currency_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả loại tiền" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Tất cả loại tiền</SelectItem>
+                        {currencies.map(currency => (
+                          <SelectItem key={currency.id} value={currency.id.toString()}>
+                            {currency.code}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                   {/* Filter kỳ */}
                   <div className="grid gap-2">
                     <Label htmlFor="filter_period">Kỳ</Label>
@@ -1203,11 +1220,60 @@ const Transactions = () => {
               <Receipt className="h-5 w-5" />
               Danh sách giao dịch
             </CardTitle>
-            <div className="min-w-[220px] flex justify-end">
+            <div className="min-w-[220px] flex items-center gap-2 justify-end">
               <div className="bg-success/10 border border-success rounded-lg px-4 py-2 flex flex-col items-end shadow-sm">
                 <span className="text-xs text-muted-foreground font-medium">Tổng tiền</span>
-                <span className="font-bold text-success text-lg">{formatCurrency(totalAmount)}</span>
+                <span className="font-bold text-success text-sm">{formatCurrency(totalAmount)}</span>
               </div>
+              {/* Nút check cân quỹ */}
+              {(() => {
+                const [open, setOpen] = React.useState(false);
+                const [inputValue, setInputValue] = React.useState('');
+                const [result, setResult] = React.useState<number | null>(null);
+                const handleCheck = () => {
+                  const input = parseFloat(inputValue.replace(/\./g, '').replace(/,/g, ''));
+                  if (!isNaN(input)) {
+                    setResult(input + totalAmount);
+                  } else {
+                    setResult(null);
+                  }
+                };
+                return (
+                  <div className="relative">
+                    <Button size="lg" className="bg-blue-500 text-white" variant="outline" onClick={() => setOpen((v) => !v)}>
+                      Kiểm tra cân quỹ
+                    </Button>
+                    {open && (
+                      <div className="absolute right-0 z-50 mt-2 w-64 bg-white border border-border rounded-lg shadow-lg p-4 flex flex-col gap-2">
+                        <label className="text-sm font-medium">Nhập số tiền cần kiểm tra</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          className="border rounded px-2 py-1 focus:outline-none focus:ring w-full"
+                          placeholder="Nhập số tiền..."
+                          value={inputValue ? Number(inputValue.replace(/\D/g, '')).toLocaleString('vi-VN') : ''}
+                          onChange={e => setInputValue(e.target.value.replace(/[^\d]/g, ''))}
+                        />
+                        <Button size="sm" onClick={handleCheck}>
+                          Kiểm tra
+                        </Button>
+                        {result !== null && (
+                          <div className="mt-2 text-sm">
+                            <span>Kết quả: </span>
+                            <span className={result === 0 ? 'text-success' : result > 0 ? 'text-primary' : 'text-destructive'}>
+                              {Number(result).toLocaleString('vi-VN')}
+                            </span>
+                            <span> = Số nhập - Tổng tiền</span>
+                          </div>
+                        )}
+                        <Button style={{backgroundColor:"red"}} size="sm" onClick={() => { setOpen(false); setInputValue(''); setResult(null); }}>
+                          Đóng
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </div>
           <CardDescription>
