@@ -1051,10 +1051,24 @@ const Transactions = () => {
                         <SelectValue placeholder="Tất cả loại dòng tiền" />
                       </SelectTrigger>
                       <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm loại dòng tiền..."
+                            value={filterBudgetTypeSearch}
+                            onChange={e => setFilterBudgetTypeSearch(e.target.value)}
+                            onKeyDown={e => e.stopPropagation()}
+                            onClick={e => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
                         <SelectItem value="all">Tất cả loại dòng tiền</SelectItem>
-                        {cashFlowTypes.map(type => (
-                          <SelectItem key={type.id} value={type.id.toString()}>{type.name}</SelectItem>
-                        ))}
+                        {cashFlowTypes
+                          .filter(type =>
+                            !filterBudgetTypeSearch || type.name.toLowerCase().includes(filterBudgetTypeSearch.toLowerCase())
+                          )
+                          .map(type => (
+                            <SelectItem key={type.id} value={type.id.toString()}>{type.name}</SelectItem>
+                          ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -1266,7 +1280,7 @@ const Transactions = () => {
                             <span> = Số nhập - Tổng tiền</span>
                           </div>
                         )}
-                        <Button style={{backgroundColor:"red"}} size="sm" onClick={() => { setOpen(false); setInputValue(''); setResult(null); }}>
+                        <Button style={{ backgroundColor: "red" }} size="sm" onClick={() => { setOpen(false); setInputValue(''); setResult(null); }}>
                           Đóng
                         </Button>
                       </div>
@@ -1318,8 +1332,8 @@ const Transactions = () => {
               <TableBody>
                 {transactions.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8">
-                      <div className="flex flex-col items-center gap-2">
+                    <TableCell colSpan={11} className="p-0" style={{ height: '300px' }}>
+                      <div className="flex flex-col items-center justify-center h-full w-full gap-2" style={{ minHeight: '300px' }}>
                         <Receipt className="h-8 w-8 text-muted-foreground" />
                         <p className="text-muted-foreground text-center">Không có giao dịch nào</p>
                       </div>

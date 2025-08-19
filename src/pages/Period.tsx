@@ -1,15 +1,16 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Plus, Search, Edit, Trash2, Calendar, Eye, TrendingUp, TrendingDown } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
 } from '@/components/ui/table';
 import {
   Dialog,
@@ -38,11 +39,11 @@ import {
   PaginationPrevious,
 } from '@/components/ui/pagination';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { 
-  PeriodService, 
+import {
+  PeriodService,
   type Period,
   type PeriodPerformanceResponse,
-  type PerformanceData 
+  type PerformanceData
 } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
@@ -61,6 +62,7 @@ const Periods = () => {
   const [editingPeriod, setEditingPeriod] = useState<Period | null>(null);
   const [selectedPeriod, setSelectedPeriod] = useState<Period | null>(null);
   const [performanceData, setPerformanceData] = useState<PeriodPerformanceResponse | null>(null);
+  const navigate = useNavigate();
   const [loadingPerformance, setLoadingPerformance] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
@@ -151,7 +153,7 @@ const Periods = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
       if (editingPeriod) {
         const response = await PeriodService.update(editingPeriod.id, formData);
@@ -170,7 +172,7 @@ const Periods = () => {
           });
         }
       }
-      
+
       setIsDialogOpen(false);
       setEditingPeriod(null);
       setFormData({
@@ -200,7 +202,7 @@ const Periods = () => {
 
   const handleDelete = async (id: number) => {
     if (!confirm('Bạn có chắc chắn muốn xóa kỳ mục tiêu này?')) return;
-    
+
     try {
       const response = await PeriodService.delete(id);
       if (response.success) {
@@ -243,8 +245,8 @@ const Periods = () => {
     if (startPage > 1) {
       items.push(
         <PaginationItem key={1}>
-          <PaginationLink 
-            onClick={() => handlePageChange(1)} 
+          <PaginationLink
+            onClick={() => handlePageChange(1)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             1
@@ -268,8 +270,8 @@ const Periods = () => {
             isActive={i === page}
             className={`
               cursor-pointer transition-all duration-200
-              ${i === page 
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm' 
+              ${i === page
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm'
                 : 'hover:bg-primary/10 hover:text-primary'
               }
             `}
@@ -290,8 +292,8 @@ const Periods = () => {
       }
       items.push(
         <PaginationItem key={totalPages}>
-          <PaginationLink 
-            onClick={() => handlePageChange(totalPages)} 
+          <PaginationLink
+            onClick={() => handlePageChange(totalPages)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             {totalPages}
@@ -359,8 +361,8 @@ const Periods = () => {
                   {editingPeriod ? 'Sửa kỳ mục tiêu' : 'Thêm kỳ mục tiêu mới'}
                 </DialogTitle>
                 <DialogDescription>
-                  {editingPeriod 
-                    ? 'Cập nhật thông tin kỳ mục tiêu' 
+                  {editingPeriod
+                    ? 'Cập nhật thông tin kỳ mục tiêu'
                     : 'Nhập thông tin để tạo kỳ mục tiêu mới'}
                 </DialogDescription>
               </DialogHeader>
@@ -415,11 +417,11 @@ const Periods = () => {
               Hiệu suất thực hiện - {selectedPeriod?.name}
             </DialogTitle>
             <DialogDescription>
-              Thống kê hiệu suất thực hiện mục tiêu từ {selectedPeriod && new Date(selectedPeriod.start_date).toLocaleDateString('vi-VN')} 
+              Thống kê hiệu suất thực hiện mục tiêu từ {selectedPeriod && new Date(selectedPeriod.start_date).toLocaleDateString('vi-VN')}
               đến {selectedPeriod && new Date(selectedPeriod.end_date).toLocaleDateString('vi-VN')}
             </DialogDescription>
           </DialogHeader>
-          
+
           <div className="flex-1 overflow-auto">
             {loadingPerformance ? (
               <div className="text-center py-8">
@@ -441,7 +443,7 @@ const Periods = () => {
                       </div>
                     </CardContent>
                   </Card>
-                  
+
                   <Card>
                     <CardContent className="p-4">
                       <div className="flex items-center justify-between">
@@ -453,7 +455,7 @@ const Periods = () => {
                       </div>
                     </CardContent>
                   </Card>
-                  
+
                   <Card>
                     <CardContent className="p-4">
                       <div className="flex items-center justify-between">
@@ -463,14 +465,14 @@ const Periods = () => {
                             {formatCurrency(performanceData.summary.total_variance)}
                           </p>
                         </div>
-                        {performanceData.summary.total_variance >= 0 ? 
-                          <TrendingUp className="h-8 w-8 text-green-500" /> : 
+                        {performanceData.summary.total_variance >= 0 ?
+                          <TrendingUp className="h-8 w-8 text-green-500" /> :
                           <TrendingDown className="h-8 w-8 text-red-500" />
                         }
                       </div>
                     </CardContent>
                   </Card>
-                  
+
                   <Card>
                     <CardContent className="p-4">
                       <div className="flex items-center justify-between">
@@ -479,8 +481,8 @@ const Periods = () => {
                           <p className="text-2xl font-bold">{formatPercentage(performanceData.summary.overall_achievement_rate)}</p>
                         </div>
                         <div className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getAchievementColor(performanceData.summary.overall_achievement_rate)}`}>
-                          {performanceData.summary.overall_achievement_rate >= 80 ? 'Tốt' : 
-                           performanceData.summary.overall_achievement_rate >= 50 ? 'Trung bình' : 'Cần cải thiện'}
+                          {performanceData.summary.overall_achievement_rate >= 80 ? 'Tốt' :
+                            performanceData.summary.overall_achievement_rate >= 50 ? 'Trung bình' : 'Cần cải thiện'}
                         </div>
                       </div>
                     </CardContent>
@@ -508,7 +510,15 @@ const Periods = () => {
                         </TableHeader>
                         <TableBody>
                           {performanceData.performance.map((item) => (
-                            <TableRow key={item.cashflow_type.id}>
+                            <TableRow
+                              key={item.cashflow_type.id}
+                              className="cursor-pointer hover:bg-primary/10"
+                              onClick={() => {
+                                if (selectedPeriod) {
+                                  navigate(`/transactions?period_id=${selectedPeriod.id}&cash_flow_type_id=${item.cashflow_type.id}`);
+                                }
+                              }}
+                            >
                               <TableCell className="font-medium">
                                 <div className="flex items-center gap-1">
                                   {item.cashflow_type.parentId && <span className="text-muted-foreground">↳</span>}
@@ -682,24 +692,24 @@ const Periods = () => {
               </TableBody>
             </Table>
           )}
-          
+
           {totalPages > 1 && (
             <>
               {/* Divider */}
               <div className="border-t border-border/50 mt-6"></div>
-              
+
               <div className="mt-6 space-y-4">
                 {/* Pagination Controls */}
                 <div className="flex justify-center">
                   <Pagination>
                     <PaginationContent className="gap-1">
                       <PaginationItem>
-                        <PaginationPrevious 
+                        <PaginationPrevious
                           onClick={() => handlePageChange(page - 1)}
                           className={`
                             transition-all duration-200 
-                            ${page === 1 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === 1
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -707,12 +717,12 @@ const Periods = () => {
                       </PaginationItem>
                       {renderPaginationItems()}
                       <PaginationItem>
-                        <PaginationNext 
+                        <PaginationNext
                           onClick={() => handlePageChange(page + 1)}
                           className={`
                             transition-all duration-200
-                            ${page === totalPages 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === totalPages
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -721,7 +731,7 @@ const Periods = () => {
                     </PaginationContent>
                   </Pagination>
                 </div>
-                
+
                 {/* Pagination Info */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
                   <div className="text-sm text-muted-foreground">
