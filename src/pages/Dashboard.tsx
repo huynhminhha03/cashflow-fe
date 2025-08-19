@@ -1,4 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { PeriodService } from '@/lib/api';
+import { Label } from '@/components/ui/label';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2, DollarSign, Building2, FileText, Wallet } from 'lucide-react';
@@ -7,8 +11,12 @@ import { DashboardService, DepartmentService, BudgetTypeService, CashFlowTypeSer
 import { useToast } from '@/hooks/use-toast';
 import Filter from '@/components/ui/filter';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { link } from 'fs';
+import { useNavigate } from 'react-router-dom';
+
 
 const Dashboard = () => {
+  const navigate = useNavigate();
   // ...existing code...
   // Lấy tất cả dữ liệu khi vào trang lần đầu
   useEffect(() => {
@@ -117,7 +125,7 @@ const Dashboard = () => {
 
   // Filter state
   const [overviewFilter, setOverviewFilter] = useState({ start_date: '', end_date: '' });
-  const [trendFilter, setTrendFilter] = useState({ start_date: '', end_date: '', period: 'month', deparment_id: '' });
+  const [trendFilter, setTrendFilter] = useState({ start_date: '', end_date: '', period_id: 'all', deparment_id: '' });
   const [cashFLStatsFilter, setCashFLStatsFilter] = useState({ start_date: '', end_date: '', deparment_id: '' });
   const [topDepartmentsFilter, setTopDepartmentsFilter] = useState({ start_date: '', end_date: '', limit: '10' });
   const [budgetUtilizationFilter, setBudgetUtilizationFilter] = useState({ start_date: '', end_date: '', budget_type_id: '' });
@@ -167,10 +175,82 @@ const Dashboard = () => {
   const budgetTypeOptions = budgetTypes.map(b => ({ value: b.id.toString(), label: b.name }));
   const cashFlowTypeOptions = cashFlowTypes.map(c => ({ value: c.id.toString(), label: c.name }));
 
+  // Periods state and fetch
+  const [periods, setPeriods] = useState<any[]>([]);
+  const [filterPeriodSearch, setFilterPeriodSearch] = useState('');
+  useEffect(() => {
+    const fetchPeriods = async () => {
+      try {
+        // Thay bằng PeriodService.getAll nếu có
+        const response = await PeriodService.getAll({ limit: 100 });
+        if (response.success) {
+          const periodData = response.data.periods || [];
+          setPeriods(Array.isArray(periodData) ? periodData : []);
+        }
+      } catch (error) {
+        setPeriods([]);
+      }
+    };
+    fetchPeriods();
+  }, []);
+
+  // Period options for select
+  const periodOptions = [
+    { value: 'all', label: 'Tất cả kỳ' },
+    ...periods
+      .filter(p =>
+        !filterPeriodSearch ||
+        (p.name && p.name.toLowerCase().includes(filterPeriodSearch.toLowerCase())) ||
+        (p.code && p.code.toLowerCase().includes(filterPeriodSearch.toLowerCase()))
+      )
+      .map(p => ({ value: p.id.toString(), label: p.code ? `${p.name} (${p.code})` : p.name }))
+  ];
+
   // Helper for filter onChange
   function handleFilterChange<T>(setter: React.Dispatch<React.SetStateAction<T>>) {
     return (values: Record<string, string>) => setter(prev => ({ ...prev, ...values }));
   }
+
+  // Helper function to build transaction URL with current dashboard filters and additional params
+  const buildTransactionUrl = (additionalParams: Record<string, any> = {}) => {
+    const params = new URLSearchParams();
+
+    // Collect all filters from different dashboard sections
+    const allFilters = [overviewFilter, trendFilter, cashFLStatsFilter, topDepartmentsFilter, budgetUtilizationFilter, tranStatsByCLFilter];
+
+    // Merge filters, with later filters overriding earlier ones if they have values
+    const currentFilters: Record<string, string> = {};
+    allFilters.forEach(filter => {
+      Object.entries(filter).forEach(([key, value]) => {
+        if (value && value !== '' && value !== 'all') {
+          currentFilters[key] = value as string;
+        }
+      });
+    });
+
+    console.log('buildTransactionUrl called with:', additionalParams);
+    console.log('All dashboard filters merged:', currentFilters);
+
+    // Add all available filters to params
+    Object.entries(currentFilters).forEach(([key, value]) => {
+      if (value && value !== '' && value !== 'all') {
+        params.set(key, value);
+      }
+    });
+
+    // Add additional specific parameters (these will override dashboard filters if same key)
+    Object.entries(additionalParams).forEach(([key, value]) => {
+      if (value != null && value !== '' && value !== 'all') {
+        params.set(key, value.toString());
+      }
+    });
+
+    const queryString = params.toString();
+    const finalUrl = queryString ? `/transactions?${queryString}` : '/transactions';
+
+    console.log('Final transaction URL:', finalUrl);
+    return finalUrl;
+  };
 
   // Filter fields (fix type)
   const overviewFields = [
@@ -179,12 +259,35 @@ const Dashboard = () => {
   ];
   const trendFields = [
     {
-      type: "select" as const, name: "period", label: "Kỳ", options: [
-        { value: "day", label: "Ngày" },
-        { value: "week", label: "Tuần" },
-        { value: "month", label: "Tháng" },
-        { value: "year", label: "Năm" },
-      ]
+      type: "select" as const,
+      name: "period_id",
+      label: "Kỳ",
+      options: periodOptions,
+      render: ({ value, onChange }) => (
+        <div className="grid gap-2">
+          <Label htmlFor="filter_period">Kỳ</Label>
+          <Select value={value} onValueChange={onChange}>
+            <SelectTrigger>
+              <SelectValue placeholder="Tất cả kỳ" />
+            </SelectTrigger>
+            <SelectContent>
+              <div className="px-2 py-1">
+                <Input
+                  placeholder="Tìm kiếm kỳ..."
+                  value={filterPeriodSearch}
+                  onChange={e => setFilterPeriodSearch(e.target.value)}
+                  onKeyDown={e => e.stopPropagation()}
+                  onClick={e => e.stopPropagation()}
+                  className="h-8"
+                />
+              </div>
+              {periodOptions.map(opt => (
+                <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )
     },
     { type: "date" as const, name: "start_date", label: "Từ ngày" },
     { type: "date" as const, name: "end_date", label: "Đến ngày" },
@@ -240,12 +343,13 @@ const Dashboard = () => {
     const fetchTrendData = async () => {
       try {
         setLoadingTrend(true);
+
         const response = await DashboardService.getTransactionTrends({
           start_date: trendFilter.start_date,
           end_date: trendFilter.end_date,
-          period: trendFilter.period as 'day' | 'week' | 'month' | 'year',
+          period_id: trendFilter.period_id && trendFilter.period_id !== 'all' ? Number(trendFilter.period_id) : undefined,
           deparment_id: trendFilter.deparment_id ? Number(trendFilter.deparment_id) : undefined,
-        });
+        } as any);
         setTransactionTrends(response.data.trends || []);
         console.log('Transaction Trends:', response.data.trends);
       } catch (error) {
@@ -259,7 +363,7 @@ const Dashboard = () => {
       }
     };
     fetchTrendData();
-  }, [toast, t, trendFilter.start_date, trendFilter.end_date, trendFilter.period, trendFilter.deparment_id]);
+  }, [toast, t, trendFilter.start_date, trendFilter.end_date, trendFilter.period_id, trendFilter.deparment_id]);
 
   // Fetch CashFlow Stats
   useEffect(() => {
@@ -409,6 +513,7 @@ const Dashboard = () => {
       description: t('dashboard.transactionsDescription'),
       icon: FileText,
       color: 'text-blue-600',
+      onClick: () => navigate(buildTransactionUrl())
     },
     {
       title: t('dashboard.totalRevenue'),
@@ -416,6 +521,7 @@ const Dashboard = () => {
       description: t('dashboard.totalValueDescription'),
       icon: DollarSign,
       color: 'text-green-600',
+      onClick: () => navigate(buildTransactionUrl())
     },
     {
       title: t('dashboard.activeDepartments'),
@@ -423,6 +529,7 @@ const Dashboard = () => {
       description: t('dashboard.activeDepartmentsDescription'),
       icon: Building2,
       color: 'text-purple-600',
+      onClick: () => navigate("/departments")
     },
     {
       title: t('dashboard.budgetTypes'),
@@ -430,6 +537,7 @@ const Dashboard = () => {
       description: t('dashboard.budgetTypesDescription'),
       icon: Wallet,
       color: 'text-orange-600',
+      onClick: () => navigate("/budget-types")
     },
   ] : [];
 
@@ -456,7 +564,17 @@ const Dashboard = () => {
         {overviewStats.map((stat, index) => {
           const Icon = stat.icon;
           return (
-            <Card key={index} className="shadow-sm border border-border/60">
+            <Card key={index}
+              className="shadow-sm border border-border/60 cursor-pointer hover:shadow-md hover:border-primary transition"
+              onClick={() => stat.onClick && stat.onClick()}
+              tabIndex={0}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  stat.onClick && stat.onClick();
+                }
+              }}
+              role="button"
+              aria-label={stat.title}>
               <CardHeader className="flex flex-row items-center justify-between pb-1">
                 <CardTitle className="text-sm font-semibold">{stat.title}</CardTitle>
                 <Icon className={`h-5 w-5 ${stat.color}`} />
@@ -478,7 +596,17 @@ const Dashboard = () => {
             <CardContent className="p-4">
               <div className="space-y-4">
                 {overview && overview.departmentStats.map((dept, index) => (
-                  <div key={dept['CashFlow.Department.id']} className="flex items-center justify-between">
+                  <div key={dept['CashFlow.Department.id']}
+                    className="flex items-center justify-between cursor-pointer hover:bg-accent/40 rounded transition"
+                    onClick={() => navigate(buildTransactionUrl({ deparment_id: dept['CashFlow.Department.id'] }))}
+                    tabIndex={0}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        navigate(buildTransactionUrl({ deparment_id: dept['CashFlow.Department.id'] }));
+                      }
+                    }}
+                    role="button"
+                    aria-label={dept['CashFlow.Department.name']}>
                     <div className="flex items-center space-x-3">
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${index === 0 ? 'bg-blue-100 text-blue-700' :
                         index === 1 ? 'bg-purple-100 text-purple-700' :
@@ -511,7 +639,17 @@ const Dashboard = () => {
             <CardContent className="p-4">
               <div className="space-y-4">
                 {overview && overview.budgetTypeStats.map((budget, index) => (
-                  <div key={budget['Budget.BudgetType.id']} className="flex items-center justify-between">
+                  <div key={budget['Budget.BudgetType.id']}
+                    className="flex items-center justify-between cursor-pointer hover:bg-accent/40 rounded transition"
+                    onClick={() => navigate(buildTransactionUrl({ budget_type_id: budget['Budget.BudgetType.id'] }))}
+                    tabIndex={0}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        navigate(buildTransactionUrl({ budget_type_id: budget['Budget.BudgetType.id'] }));
+                      }
+                    }}
+                    role="button"
+                    aria-label={budget['Budget.BudgetType.name']}>
                     <div className="flex items-center space-x-3">
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${index === 0 ? 'bg-green-100 text-green-700' :
                         index === 1 ? 'bg-blue-100 text-blue-700' :
@@ -578,7 +716,17 @@ const Dashboard = () => {
                         </TableHeader>
                         <TableBody>
                           {pagedTrends.map((trend, idx) => (
-                            <TableRow key={idx + (trendPage - 1) * trendPageSize}>
+                            <TableRow key={idx + (trendPage - 1) * trendPageSize}
+                              className="cursor-pointer hover:bg-accent/40 transition"
+                              onClick={() => navigate(buildTransactionUrl())}
+                              tabIndex={0}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  navigate(buildTransactionUrl());
+                                }
+                              }}
+                              role="button"
+                              aria-label={`Giao dịch kỳ ${trend.period}`}>
                               <TableCell className="font-medium">{trend.period}</TableCell>
                               <TableCell className="text-right text-green-700">{formatCurrency(trend.totalAmount)}</TableCell>
                               <TableCell className="text-right">{trend.transactionCount} {t('common.items')}</TableCell>
@@ -652,7 +800,17 @@ const Dashboard = () => {
                         </TableHeader>
                         <TableBody>
                           {pagedCfStats.map(root => [
-                            <TableRow key={root.id}>
+                            <TableRow key={root.id}
+                              className="cursor-pointer hover:bg-accent/40 transition"
+                              onClick={() => navigate(buildTransactionUrl({ cash_flow_id: root.id }))}
+                              tabIndex={0}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  navigate(buildTransactionUrl({ cash_flow_id: root.id }));
+                                }
+                              }}
+                              role="button"
+                              aria-label={root.name}>
                               <TableCell className="font-medium">
                                 {root.name} <span className="text-xs text-muted-foreground">({root.code})</span>
                               </TableCell>
@@ -661,9 +819,18 @@ const Dashboard = () => {
                             </TableRow>,
                             ...(root.childrenStats && root.childrenStats.length > 0
                               ? root.childrenStats.map(child => (
-                                <TableRow key={child.id} className="bg-gray-50">
+                                <TableRow key={child.id} className="bg-gray-50 cursor-pointer hover:bg-accent/40 transition"
+                                  onClick={() => navigate(buildTransactionUrl({ cash_flow_id: child.id }))}
+                                  tabIndex={0}
+                                  onKeyDown={e => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      navigate(buildTransactionUrl({ cash_flow_id: child.id }));
+                                    }
+                                  }}
+                                  role="button"
+                                  aria-label={child.name}>
                                   <TableCell className="pl-8 font-normal">
-                                     {child.name} <span className="text-xs text-muted-foreground">({child.code})</span>
+                                    {child.name} <span className="text-xs text-muted-foreground">({child.code})</span>
                                   </TableCell>
                                   <TableCell className="text-right text-blue-500">{formatCurrency(child.totalAmount)}</TableCell>
                                   <TableCell className="text-right">{child.transactionCount} {t('common.items')}</TableCell>
@@ -739,7 +906,17 @@ const Dashboard = () => {
                         </TableHeader>
                         <TableBody>
                           {pagedDepartments.map((dept, idx) => (
-                            <TableRow key={idx}>
+                            <TableRow key={idx}
+                              className="cursor-pointer hover:bg-accent/40 transition"
+                              onClick={() => navigate(buildTransactionUrl({ deparment_id: dept.departmentId || dept.id }))}
+                              tabIndex={0}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  navigate(buildTransactionUrl({ deparment_id: dept.departmentId || dept.id }));
+                                }
+                              }}
+                              role="button"
+                              aria-label={dept.departmentName}>
                               <TableCell className="font-medium">{dept.departmentName || `Phòng ban #${idx + 1}`}</TableCell>
                               <TableCell className="text-right text-purple-700">{formatCurrency(dept.totalAmount)}</TableCell>
                               <TableCell className="text-right">{dept.transactionCount} {t('common.items')}</TableCell>
@@ -813,7 +990,17 @@ const Dashboard = () => {
                         </TableHeader>
                         <TableBody>
                           {pagedBudget.map((item, idx) => (
-                            <TableRow key={idx}>
+                            <TableRow key={idx}
+                              className="cursor-pointer hover:bg-accent/40 transition"
+                              onClick={() => navigate(buildTransactionUrl({ budget_id: item.budgetId || item.Budget?.id }))}
+                              tabIndex={0}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  navigate(buildTransactionUrl({ budget_id: item.budgetId || item.Budget?.id }));
+                                }
+                              }}
+                              role="button"
+                              aria-label={item.Budget?.name || 'Ngân sách'}>
                               <TableCell className="font-medium">
                                 {item.Budget ? (
                                   <>
@@ -902,7 +1089,17 @@ const Dashboard = () => {
                         <TableBody>
                           {pagedStatsByCL.map((root, idx) => [
                             // Root row
-                            <TableRow key={`root-${root.id || idx}`}>
+                            <TableRow key={`root-${root.id || idx}`}
+                              className="cursor-pointer hover:bg-accent/40 transition"
+                              onClick={() => navigate(buildTransactionUrl({ cash_flow_id: root.id }))}
+                              tabIndex={0}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  navigate(buildTransactionUrl({ cash_flow_id: root.id }));
+                                }
+                              }}
+                              role="button"
+                              aria-label={root.name}>
                               <TableCell className="font-medium">{root.name}</TableCell>
                               <TableCell>{root.code}</TableCell>
                               <TableCell>-</TableCell>
@@ -913,7 +1110,16 @@ const Dashboard = () => {
                             // ChildrenStats rows
                             ...(root.childrenStats && root.childrenStats.length > 0
                               ? root.childrenStats.flatMap(child => [
-                                <TableRow key={`child-${child.id}`} className="bg-gray-50">
+                                <TableRow key={`child-${child.id}`} className="bg-gray-50 cursor-pointer hover:bg-accent/40 transition"
+                                  onClick={() => navigate(buildTransactionUrl({ cash_flow_id: child.id }))}
+                                  tabIndex={0}
+                                  onKeyDown={e => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      navigate(buildTransactionUrl({ cash_flow_id: child.id }));
+                                    }
+                                  }}
+                                  role="button"
+                                  aria-label={child.name}>
                                   <TableCell className="pl-8 font-normal">↳ {child.name}</TableCell>
                                   <TableCell>{child.code}</TableCell>
                                   <TableCell>-</TableCell>
@@ -923,7 +1129,16 @@ const Dashboard = () => {
                                 </TableRow>,
                                 ...(child.cashFlows && child.cashFlows.length > 0
                                   ? child.cashFlows.map((cf, cfIdx) => (
-                                    <TableRow key={`childcf-${child.id}-${cfIdx}`} className="bg-gray-100">
+                                    <TableRow key={`childcf-${child.id}-${cfIdx}`} className="bg-gray-100 cursor-pointer hover:bg-accent/40 transition"
+                                      onClick={() => navigate(buildTransactionUrl({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId }))}
+                                      tabIndex={0}
+                                      onKeyDown={e => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                          navigate(buildTransactionUrl({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId }));
+                                        }
+                                      }}
+                                      role="button"
+                                      aria-label={cf.CashFlow?.name}>
                                       <TableCell className="pl-16 font-normal">&nbsp;&nbsp;&nbsp;• {cf.CashFlow?.name}</TableCell>
                                       <TableCell>{cf.CashFlow?.code}</TableCell>
                                       <TableCell>{cf.CashFlow?.Department?.name || '-'}</TableCell>
@@ -934,9 +1149,18 @@ const Dashboard = () => {
                                   ))
                                   : [])
                               ])
-                               : root.cashFlows && root.cashFlows.length > 0
+                              : root.cashFlows && root.cashFlows.length > 0
                                 ? root.cashFlows.map((cf, cfIdx) => (
-                                  <TableRow key={`rootcf-${root.id || idx}-${cfIdx}`} className="bg-gray-100">
+                                  <TableRow key={`rootcf-${root.id || idx}-${cfIdx}`} className="bg-gray-100 cursor-pointer hover:bg-accent/40 transition"
+                                    onClick={() => navigate(buildTransactionUrl({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId }))}
+                                    tabIndex={0}
+                                    onKeyDown={e => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        navigate(buildTransactionUrl({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId }));
+                                      }
+                                    }}
+                                    role="button"
+                                    aria-label={cf.CashFlow?.name}>
                                     <TableCell className="pl-8 font-normal">• {cf.CashFlow?.name}</TableCell>
                                     <TableCell>{cf.CashFlow?.code}</TableCell>
                                     <TableCell>{cf.CashFlow?.Department?.name || '-'}</TableCell>

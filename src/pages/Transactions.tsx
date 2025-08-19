@@ -1,15 +1,16 @@
+import React from 'react';
 import { useState, useEffect } from 'react';
-import { Plus, Search, Edit, Trash2, Receipt, Filter, Calendar } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Receipt, Filter, Calendar, Eye } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
 } from '@/components/ui/table';
 import {
   Dialog,
@@ -27,6 +28,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { Check, ChevronsUpDown } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -38,21 +54,41 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination';
-import { 
-  TransactionService, 
-  CashFlowService, 
-  BudgetService, 
-  type Transaction, 
-  type CashFlow, 
-  type Budget 
+import {
+  TransactionService,
+  CashFlowService,
+  CashFlowTypeService,
+  BudgetService,
+  BudgetTypeService,
+  DepartmentService,
+  CurrencyService,
+  PeriodService,
+  type Transaction,
+  type CashFlow,
+  type Budget,
+  type BudgetType,
+  type Department,
+  type Currency
 } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { useLocation } from 'react-router-dom';
 
 const Transactions = () => {
+  const location = useLocation();
+  const [filtersReady, setFiltersReady] = useState(false);
+  const [totalAmount, setTotalAmount] = useState(0);
+  const [periods, setPeriods] = useState([]);
+  const [filterPeriodSearch, setFilterPeriodSearch] = useState('');
+  const [viewingTransaction, setViewingTransaction] = useState<Transaction | null>(null);
+  const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [cashFlows, setCashFlows] = useState<CashFlow[]>([]);
+  const [cashFlowTypes, setCashFlowTypes] = useState<any[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [budgetTypes, setBudgetTypes] = useState<BudgetType[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
+  const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -63,16 +99,43 @@ const Transactions = () => {
   const [filters, setFilters] = useState({
     start_date: '',
     end_date: '',
-    cash_flow_id: '',
-    budget_id: '',
+    cash_flow_id: 'all',
+    budget_id: 'all',
+    deparment_id: 'all',
+    cash_flow_type_id: 'all',
+    budget_type_id: 'all',
+    limit: '',
+    period_id: 'all',
+    is_paid: 'all',
+    have_documents: 'all',
+    is_revenue: 'all',
+    amount_min: '',
+    amount_max: '',
+    currency_id: 'all',
   });
   const [formData, setFormData] = useState({
     cash_flow_id: '',
     budget_id: '',
-    description: '',
+    currency_id: '',
+    partner_info: '',
+    foreign_currency: '',
+    exchange_value: '',
     amount: '',
     transaction_day: '',
+    is_paid: 'true',
+    have_documents: 'false',
   });
+  const [currencySearch, setCurrencySearch] = useState('');
+  const [openCashFlowPopover, setOpenCashFlowPopover] = useState(false);
+  const [openBudgetPopover, setOpenBudgetPopover] = useState(false);
+  const [openFilterCashFlowPopover, setOpenFilterCashFlowPopover] = useState(false);
+  const [openFilterBudgetPopover, setOpenFilterBudgetPopover] = useState(false);
+  const [cashFlowSearch, setCashFlowSearch] = useState('');
+  const [budgetSearch, setBudgetSearch] = useState('');
+  const [filterCashFlowSearch, setFilterCashFlowSearch] = useState('');
+  const [filterBudgetSearch, setFilterBudgetSearch] = useState('');
+  const [filterBudgetTypeSearch, setFilterBudgetTypeSearch] = useState('');
+  const [filterDepartmentSearch, setFilterDepartmentSearch] = useState('');
   const { toast } = useToast();
 
   const fetchTransactions = async () => {
@@ -87,26 +150,63 @@ const Transactions = () => {
       // Add filters
       if (filters.start_date) params.start_date = filters.start_date;
       if (filters.end_date) params.end_date = filters.end_date;
-      if (filters.cash_flow_id) params.cash_flow_id = parseInt(filters.cash_flow_id);
-      if (filters.budget_id) params.budget_id = parseInt(filters.budget_id);
+      if (filters.cash_flow_id && filters.cash_flow_id !== 'all') params.cash_flow_id = parseInt(filters.cash_flow_id);
+      if (filters.budget_id && filters.budget_id !== 'all') params.budget_id = parseInt(filters.budget_id);
+      if (filters.deparment_id && filters.deparment_id !== 'all') params.deparment_id = parseInt(filters.deparment_id);
+      if (filters.cash_flow_type_id && filters.cash_flow_type_id !== 'all') params.cash_flow_type_id = parseInt(filters.cash_flow_type_id);
+      if (filters.budget_type_id && filters.budget_type_id !== 'all') params.budget_type_id = parseInt(filters.budget_type_id);
+      if (filters.period_id && filters.period_id !== 'all') params.period_id = parseInt(filters.period_id);
+      if (filters.is_paid && filters.is_paid !== 'all') params.is_paid = filters.is_paid === 'true';
+      if (filters.have_documents && filters.have_documents !== 'all') params.have_documents = filters.have_documents === 'true';
+      if (filters.is_revenue && filters.is_revenue !== 'all') params.is_revenue = filters.is_revenue === 'true';
+      if (filters.amount_min) params.amount_min = parseFloat(filters.amount_min);
+      if (filters.amount_max) params.amount_max = parseFloat(filters.amount_max);
+      if (filters.currency_id && filters.currency_id !== 'all') params.currency_id = parseInt(filters.currency_id);
+
+      console.log('Fetching transactions with API params:', params);
+      console.log('Current filters state:', filters);
+
 
       const response = await TransactionService.getAll(params);
 
+      console.log('API Response received:', response);
+
       if (response.success) {
         const transactionData = response.data.transactions || response.data.transaction;
-        setTransactions(Array.isArray(transactionData) ? transactionData : []);
+        console.log('Transaction data from API:', transactionData);
+        console.log('Is transaction data array?', Array.isArray(transactionData));
+
+        const processedData = Array.isArray(transactionData) ? transactionData : [];
+        console.log('Processed transaction data:', processedData);
+        console.log('Setting transactions to state with length:', processedData.length);
+
+        setTransactions(processedData);
+
+        // Lấy tổng tiền từ API
+        if ('totalAmount' in response.data && typeof response.data.totalAmount === 'number') {
+          setTotalAmount(response.data.totalAmount);
+        } else {
+          setTotalAmount(0);
+        }
         const pagination = response.data.pagination;
+        console.log('Pagination data:', pagination);
+
         if (pagination && typeof pagination === 'object') {
           if ('totalItems' in pagination) {
             setTotal(pagination.totalItems);
+            console.log('Set total items to:', pagination.totalItems);
           }
           if ('totalPages' in pagination) {
             setTotalPages(pagination.totalPages);
+            console.log('Set total pages to:', pagination.totalPages);
           }
           if ('itemsPerPage' in pagination) {
             setItemsPerPage(pagination.itemsPerPage);
+            console.log('Set items per page to:', pagination.itemsPerPage);
           }
         }
+      } else {
+        console.log('API response not successful:', response);
       }
     } catch (error) {
       toast({
@@ -118,16 +218,39 @@ const Transactions = () => {
       setLoading(false);
     }
   };
+  const fetchCashFlowTypes = async () => {
+    try {
+      const response = await CashFlowTypeService.getAll({ limit: 100 });
+      if (response.success) {
+        const cashFlowTypeData = response.data.cashFlowTypes || response.data.cashFlowType;
+        setCashFlowTypes(Array.isArray(cashFlowTypeData) ? cashFlowTypeData : []);
+      }
+    } catch (error) {
+      console.error('Error fetching cash flow types:', error);
+    }
+  };
 
   const fetchCashFlows = async () => {
     try {
-      const response = await CashFlowService.getAll({ limit: 100 });
+      const response = await CashFlowService.getAll({ limit: 1000 });
       if (response.success) {
         const cashFlowData = response.data.cashFlows || response.data.cashFlow;
         setCashFlows(Array.isArray(cashFlowData) ? cashFlowData : []);
       }
     } catch (error) {
       console.error('Error fetching cash flows:', error);
+    }
+  };
+
+  const fetchCurrencies = async () => {
+    try {
+      const response = await CurrencyService.getAll({ limit: 100 });
+      if (response.success) {
+        const currencyData = response.data.currencies;
+        setCurrencies(Array.isArray(currencyData) ? currencyData : []);
+      }
+    } catch (error) {
+      console.error('Error fetching currencies:', error);
     }
   };
 
@@ -143,10 +266,95 @@ const Transactions = () => {
     }
   };
 
+  const fetchBudgetTypes = async () => {
+    try {
+      const response = await BudgetTypeService.getAll({ limit: 100 });
+      if (response.success) {
+        const budgetTypeData = response.data.budgetTypes || response.data.budgetType;
+        setBudgetTypes(Array.isArray(budgetTypeData) ? budgetTypeData : []);
+      }
+    } catch (error) {
+      console.error('Error fetching budget types:', error);
+    }
+  };
+
+  const fetchDepartments = async () => {
+    try {
+      const response = await DepartmentService.getAll({ limit: 100 });
+      if (response.success) {
+        const departmentData = response.data.departments || response.data.department;
+        setDepartments(Array.isArray(departmentData) ? departmentData : []);
+      }
+    } catch (error) {
+      console.error('Error fetching departments:', error);
+    }
+  };
+
+  // Handle URL query parameters
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+
+    // Get all possible parameters from URL
+    const urlParams = {
+      deparment_id: params.get('deparment_id'),
+      cash_flow_id: params.get('cash_flow_id'),
+      budget_id: params.get('budget_id'),
+      cash_flow_type_id: params.get('cash_flow_type_id'),
+      budget_type_id: params.get('budget_type_id'),
+      start_date: params.get('start_date'),
+      end_date: params.get('end_date'),
+      period_id: params.get('period_id'),
+      limit: params.get('limit')
+    };
+
+    // Debug log để kiểm tra parameters
+    console.log('URL Parameters:', urlParams);
+    console.log('Current filters:', filters);
+
+    let needsUpdate = false;
+    const newFilters = { ...filters };
+
+    // Update filters for each parameter if it exists and is different
+    Object.entries(urlParams).forEach(([key, value]) => {
+      if (value && value !== filters[key as keyof typeof filters]) {
+        (newFilters as any)[key] = value;
+        needsUpdate = true;
+      }
+    });
+
+    if (needsUpdate) {
+      console.log('Updating filters to:', newFilters);
+      setFilters(newFilters);
+      setPage(1);
+    }
+
+    // Always mark filters as ready after processing URL params
+    setFiltersReady(true);
+  }, [location.search]);
+
   // Fetch transactions when page or filters change
   useEffect(() => {
+    console.log('Fetch useEffect triggered:', { filtersReady, page, filters });
+    if (!filtersReady) {
+      console.log('Filters not ready, skipping fetch');
+      return;
+    }
+    console.log('Fetching transactions with filters:', filters);
+    setTransactions([]);
     fetchTransactions();
-  }, [page, filters]);
+  }, [page, filters, filtersReady]);
+
+  // Debug useEffect to monitor transactions state
+  useEffect(() => {
+    console.log('Transactions state changed:', {
+      transactions,
+      length: transactions.length,
+      loading,
+      filtersReady,
+      page,
+      total
+    });
+  }, [transactions, loading, filtersReady, page, total]);
 
   // Debounce search effect - chỉ gọi khi search thay đổi
   useEffect(() => {
@@ -165,22 +373,71 @@ const Transactions = () => {
   }, [search]);
 
   // Fetch reference data chỉ 1 lần khi component mount
+  // Fetch periods
+  const fetchPeriods = async () => {
+    try {
+      // Thay bằng PeriodService.getAll nếu có
+      const response = await PeriodService.getAll({ limit: 100 });
+      if (response.success) {
+        const periodData = response.data.periods || [];
+        setPeriods(Array.isArray(periodData) ? periodData : []);
+      }
+    } catch (error) {
+      console.error('Error fetching periods:', error);
+    }
+  };
+
   useEffect(() => {
     fetchCashFlows();
     fetchBudgets();
+    fetchBudgetTypes();
+    fetchDepartments();
+    fetchCurrencies();
+    fetchPeriods();
+    fetchCashFlowTypes();
   }, []);
+  // Lọc dòng tiền theo loại dòng tiền đã chọn
+  const getFilteredCashFlows = () => {
+    let filtered = cashFlows;
+    if (filters.cash_flow_type_id && filters.cash_flow_type_id !== 'all') {
+      filtered = filtered.filter(cf => cf.cash_flow_type_id && cf.cash_flow_type_id.toString() === filters.cash_flow_type_id);
+    }
+    return filterCashFlows(filterCashFlowSearch).filter(cf => filtered.includes(cf));
+  };
+
+  // Reset budget_id khi budget_type_id thay đổi để tránh conflict
+  useEffect(() => {
+    if (filters.budget_type_id !== 'all' && filters.budget_id !== 'all') {
+      const selectedBudget = budgets.find(b => b.id.toString() === filters.budget_id);
+      if (selectedBudget && selectedBudget.budget_type_id?.toString() !== filters.budget_type_id) {
+        setFilters(prev => ({ ...prev, budget_id: 'all' }));
+      }
+    }
+  }, [filters.budget_type_id, budgets, filters.budget_id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
-      const submitData = {
+      const submitData: any = {
         ...formData,
         cash_flow_id: parseInt(formData.cash_flow_id),
         budget_id: parseInt(formData.budget_id),
-        amount: formData.amount, // Keep as string
+        currency_id: formData.currency_id ? parseInt(formData.currency_id) : null,
+        is_paid: formData.is_paid === 'true',
+        have_documents: formData.have_documents === 'true',
       };
-
+      // Conditional logic for VND
+      const selectedCurrency = currencies.find(c => c.id.toString() === formData.currency_id);
+      if (selectedCurrency && selectedCurrency.code !== 'VND') {
+        submitData.foreign_currency = formData.foreign_currency;
+        submitData.exchange_value = formData.exchange_value;
+        submitData.amount = '';
+      } else {
+        submitData.amount = formData.amount;
+        submitData.foreign_currency = '';
+        submitData.exchange_value = '';
+      }
       if (editingTransaction) {
         const response = await TransactionService.update(editingTransaction.id, submitData);
         if (response.success) {
@@ -198,15 +455,20 @@ const Transactions = () => {
           });
         }
       }
-      
+
       setIsDialogOpen(false);
       setEditingTransaction(null);
       setFormData({
         cash_flow_id: '',
         budget_id: '',
-        description: '',
+        currency_id: '',
+        partner_info: '',
+        foreign_currency: '',
+        exchange_value: '',
         amount: '',
         transaction_day: '',
+        is_paid: 'true',
+        have_documents: 'false',
       });
       fetchTransactions();
     } catch (error) {
@@ -221,18 +483,23 @@ const Transactions = () => {
   const handleEdit = (transaction: Transaction) => {
     setEditingTransaction(transaction);
     setFormData({
-      cash_flow_id: transaction.cash_flow_id.toString(),
-      budget_id: transaction.budget_id.toString(),
-      description: transaction.description,
-      amount: transaction.amount,
-      transaction_day: transaction.transaction_day,
+      cash_flow_id: transaction.cash_flow_id?.toString() || '',
+      budget_id: transaction.budget_id?.toString() || '',
+      currency_id: transaction.currency_id?.toString() || '',
+      partner_info: transaction.partner_info || '',
+      foreign_currency: transaction.foreign_currency || '',
+      exchange_value: transaction.exchange_value || '',
+      amount: transaction.amount || '',
+      transaction_day: transaction.transaction_day || '',
+      is_paid: transaction.is_paid ? 'true' : 'false',
+      have_documents: transaction.have_documents ? 'true' : 'false',
     });
     setIsDialogOpen(true);
   };
 
   const handleDelete = async (id: number) => {
     if (!confirm('Bạn có chắc chắn muốn xóa giao dịch này?')) return;
-    
+
     try {
       const response = await TransactionService.delete(id);
       if (response.success) {
@@ -256,19 +523,46 @@ const Transactions = () => {
     setFormData({
       cash_flow_id: '',
       budget_id: '',
-      description: '',
+      currency_id: '',
+      partner_info: '',
+      foreign_currency: '',
+      exchange_value: '',
       amount: '',
       transaction_day: '',
+      is_paid: 'true',
+      have_documents: 'false',
     });
+    setOpenCashFlowPopover(false);
+    setOpenBudgetPopover(false);
+    setCashFlowSearch('');
+    setBudgetSearch('');
+    setCurrencySearch('');
   };
 
   const clearFilters = () => {
     setFilters({
       start_date: '',
       end_date: '',
-      cash_flow_id: '',
-      budget_id: '',
+      cash_flow_id: 'all',
+      budget_id: 'all',
+      deparment_id: 'all',
+      cash_flow_type_id: 'all',
+      budget_type_id: 'all',
+      limit: '',
+      period_id: 'all',
+      is_paid: 'all',
+      have_documents: 'all',
+      is_revenue: 'all',
+      amount_min: '',
+      amount_max: '',
+      currency_id: 'all',
     });
+    setOpenFilterCashFlowPopover(false);
+    setOpenFilterBudgetPopover(false);
+    setFilterCashFlowSearch('');
+    setFilterBudgetSearch('');
+    setFilterBudgetTypeSearch('');
+    setFilterDepartmentSearch('');
   };
 
   const formatCurrency = (amount: string | number) => {
@@ -282,6 +576,74 @@ const Transactions = () => {
   const getAmountColor = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
     return numAmount >= 0 ? 'text-success' : 'text-destructive';
+  };
+
+  const getCashFlowDisplayName = (cashFlow: CashFlow) => {
+    return `${cashFlow.name} (${cashFlow.code})`;
+  };
+
+  const getBudgetDisplayName = (budget: Budget) => {
+    return `${budget.name} (${budget.code})`;
+  };
+
+  const findCashFlowById = (id: string) => {
+    return cashFlows.find(cf => cf.id.toString() === id);
+  };
+
+  const findBudgetById = (id: string) => {
+    return budgets.find(b => b.id.toString() === id);
+  };
+
+  const filterCashFlows = (search: string) => {
+    if (!search) return cashFlows;
+    return cashFlows.filter(cf =>
+      cf.name.toLowerCase().includes(search.toLowerCase()) ||
+      cf.code.toLowerCase().includes(search.toLowerCase())
+    );
+  };
+
+  const filterBudgets = (search: string) => {
+    if (!search) return budgets;
+    return budgets.filter(b =>
+      b.name.toLowerCase().includes(search.toLowerCase()) ||
+      b.code.toLowerCase().includes(search.toLowerCase())
+    );
+  };
+
+  const filterBudgetTypes = (search: string) => {
+    if (!search) return budgetTypes;
+    return budgetTypes.filter(bt =>
+      bt.name.toLowerCase().includes(search.toLowerCase())
+    );
+  };
+
+  // Hàm lọc ngân sách theo loại ngân sách đã chọn và từ khóa tìm kiếm
+  const getFilteredBudgets = () => {
+    let filteredBudgets = budgets;
+
+    // Lọc theo loại ngân sách nếu đã chọn
+    if (filters.budget_type_id && filters.budget_type_id !== 'all') {
+      filteredBudgets = filteredBudgets.filter(budget =>
+        budget.budget_type_id && budget.budget_type_id.toString() === filters.budget_type_id
+      );
+    }
+
+    // Lọc theo từ khóa tìm kiếm
+    if (filterBudgetSearch) {
+      filteredBudgets = filteredBudgets.filter(b =>
+        b.name.toLowerCase().includes(filterBudgetSearch.toLowerCase()) ||
+        b.code.toLowerCase().includes(filterBudgetSearch.toLowerCase())
+      );
+    }
+
+    return filteredBudgets;
+  };
+
+  const filterDepartments = (search: string) => {
+    if (!search) return departments;
+    return departments.filter(dept =>
+      dept.name.toLowerCase().includes(search.toLowerCase())
+    );
   };
 
   const handlePageChange = (newPage: number) => {
@@ -299,8 +661,8 @@ const Transactions = () => {
     if (startPage > 1) {
       items.push(
         <PaginationItem key={1}>
-          <PaginationLink 
-            onClick={() => handlePageChange(1)} 
+          <PaginationLink
+            onClick={() => handlePageChange(1)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             1
@@ -324,8 +686,8 @@ const Transactions = () => {
             isActive={i === page}
             className={`
               cursor-pointer transition-all duration-200
-              ${i === page 
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm' 
+              ${i === page
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm'
                 : 'hover:bg-primary/10 hover:text-primary'
               }
             `}
@@ -346,8 +708,8 @@ const Transactions = () => {
       }
       items.push(
         <PaginationItem key={totalPages}>
-          <PaginationLink 
-            onClick={() => handlePageChange(totalPages)} 
+          <PaginationLink
+            onClick={() => handlePageChange(totalPages)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             {totalPages}
@@ -382,8 +744,8 @@ const Transactions = () => {
                   {editingTransaction ? 'Sửa giao dịch' : 'Thêm giao dịch mới'}
                 </DialogTitle>
                 <DialogDescription>
-                  {editingTransaction 
-                    ? 'Cập nhật thông tin giao dịch' 
+                  {editingTransaction
+                    ? 'Cập nhật thông tin giao dịch'
                     : 'Nhập thông tin để tạo giao dịch mới'}
                 </DialogDescription>
               </DialogHeader>
@@ -395,7 +757,17 @@ const Transactions = () => {
                       <SelectValue placeholder="Chọn dòng tiền" />
                     </SelectTrigger>
                     <SelectContent>
-                      {cashFlows.map((cashFlow) => (
+                      <div className="px-2 py-1">
+                        <Input
+                          placeholder="Tìm kiếm dòng tiền..."
+                          value={cashFlowSearch}
+                          onChange={(e) => setCashFlowSearch(e.target.value)}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="h-8"
+                        />
+                      </div>
+                      {filterCashFlows(cashFlowSearch).map((cashFlow) => (
                         <SelectItem key={cashFlow.id} value={cashFlow.id.toString()}>
                           {cashFlow.name} ({cashFlow.code})
                         </SelectItem>
@@ -410,7 +782,17 @@ const Transactions = () => {
                       <SelectValue placeholder="Chọn ngân sách" />
                     </SelectTrigger>
                     <SelectContent>
-                      {budgets.map((budget) => (
+                      <div className="px-2 py-1">
+                        <Input
+                          placeholder="Tìm kiếm ngân sách..."
+                          value={budgetSearch}
+                          onChange={(e) => setBudgetSearch(e.target.value)}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="h-8"
+                        />
+                      </div>
+                      {filterBudgets(budgetSearch).map((budget) => (
                         <SelectItem key={budget.id} value={budget.id.toString()}>
                           {budget.name} ({budget.code})
                         </SelectItem>
@@ -419,25 +801,108 @@ const Transactions = () => {
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="description">Mô tả</Label>
-                  <Textarea
-                    id="description"
-                    value={formData.description}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    placeholder="Mô tả chi tiết về giao dịch"
-                    required
-                  />
+                  <Label htmlFor="currency_id">Loại tiền</Label>
+                  <Select value={formData.currency_id} onValueChange={(value) => setFormData({ ...formData, currency_id: value })}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Chọn loại tiền" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <div className="px-2 py-1">
+                        <Input
+                          placeholder="Tìm kiếm loại tiền..."
+                          value={currencySearch}
+                          onChange={(e) => setCurrencySearch(e.target.value)}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="h-8"
+                        />
+                      </div>
+                      {currencies.filter(c => c.code.toLowerCase().includes(currencySearch.toLowerCase()) || c.name.toLowerCase().includes(currencySearch.toLowerCase())).map((currency) => (
+                        <SelectItem key={currency.id} value={currency.id.toString()}>
+                          {currency.name} ({currency.code})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="amount">Số tiền</Label>
+                  <Label htmlFor="partner_info">Đối tác</Label>
                   <Input
-                    id="amount"
-                    type="number"
-                    value={formData.amount}
-                    onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                    placeholder="Nhập số tiền "
-                    required
+                    id="partner_info"
+                    value={formData.partner_info}
+                    onChange={(e) => setFormData({ ...formData, partner_info: e.target.value })}
+                    placeholder="Tên đối tác, thông tin liên quan"
                   />
+                </div>
+                {/* Conditional fields for currency */}
+                {(() => {
+                  const selectedCurrency = currencies.find(c => c.id.toString() === formData.currency_id);
+                  if (selectedCurrency && selectedCurrency.code !== 'VND') {
+                    return (
+                      <>
+                        <div className="grid gap-2">
+                          <Label htmlFor="foreign_currency">Số tiền ngoại tệ</Label>
+                          <Input
+                            id="foreign_currency"
+                            type="number"
+                            value={formData.foreign_currency}
+                            onChange={(e) => setFormData({ ...formData, foreign_currency: e.target.value })}
+                            placeholder="Nhập số tiền ngoại tệ"
+                            required
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="exchange_value">Tỷ giá</Label>
+                          <Input
+                            id="exchange_value"
+                            type="number"
+                            value={formData.exchange_value}
+                            onChange={(e) => setFormData({ ...formData, exchange_value: e.target.value })}
+                            placeholder="Nhập tỷ giá"
+                            required
+                          />
+                        </div>
+                      </>
+                    );
+                  } else {
+                    return (
+                      <div className="grid gap-2">
+                        <Label htmlFor="amount">Số tiền (VND)</Label>
+                        <Input
+                          id="amount"
+                          type="number"
+                          value={formData.amount}
+                          onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                          placeholder="Nhập số tiền VND"
+                          required
+                        />
+                      </div>
+                    );
+                  }
+                })()}
+                <div className="grid gap-2">
+                  <Label htmlFor="is_paid">Đã chi</Label>
+                  <Select value={formData.is_paid} onValueChange={(value) => setFormData({ ...formData, is_paid: value })}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Trạng thái chi" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="true">Đã chi</SelectItem>
+                      <SelectItem value="false">Chưa chi</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="have_documents">Chứng từ</Label>
+                  <Select value={formData.have_documents} onValueChange={(value) => setFormData({ ...formData, have_documents: value })}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Trạng thái chứng từ" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="true">Đủ chứng từ</SelectItem>
+                      <SelectItem value="false">Thiếu chứng từ</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="transaction_day">Ngày giao dịch</Label>
@@ -461,82 +926,372 @@ const Transactions = () => {
       </div>
 
       {/* Filters */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Filter className="h-5 w-5" />
-            Bộ lọc
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-            <div className="grid gap-2">
-              <Label htmlFor="start_date">Từ ngày</Label>
-              <Input
-                id="start_date"
-                type="date"
-                value={filters.start_date}
-                onChange={(e) => setFilters({ ...filters, start_date: e.target.value })}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="end_date">Đến ngày</Label>
-              <Input
-                id="end_date"
-                type="date"
-                value={filters.end_date}
-                onChange={(e) => setFilters({ ...filters, end_date: e.target.value })}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="filter_cash_flow">Dòng tiền</Label>
-              <Select value={filters.cash_flow_id} onValueChange={(value) => setFilters({ ...filters, cash_flow_id: value })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Tất cả dòng tiền" />
-                </SelectTrigger>
-                <SelectContent>
-                  {/* <SelectItem value="All">Tất cả dòng tiền</SelectItem> */}
-                  {cashFlows.map((cashFlow) => (
-                    <SelectItem key={cashFlow.id} value={cashFlow.id.toString()}>
-                      {cashFlow.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="filter_budget">Ngân sách</Label>
-              <Select value={filters.budget_id} onValueChange={(value) => setFilters({ ...filters, budget_id: value })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Tất cả ngân sách" />
-                </SelectTrigger>
-                <SelectContent>
-                  {/* <SelectItem value="">Tất cả ngân sách</SelectItem> */}
-                  {budgets.map((budget) => (
-                    <SelectItem key={budget.id} value={budget.id.toString()}>
-                      {budget.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex items-end">
-              <Button variant="outline" onClick={clearFilters} className="w-full">
-                Xóa bộ lọc
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      {(() => {
+        const [showFilters, setShowFilters] = React.useState(true);
+        // Nút mở/tắt filter và Card bộ lọc
+        return (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Filter className="h-5 w-5" />
+                <CardTitle className="text-base">Bộ lọc</CardTitle>
+              </div>
+              <div className="flex gap-2 ml-auto">
+                <Button variant="outline" onClick={() => setShowFilters((v) => !v)}>
+                  {showFilters ? 'Ẩn bộ lọc' : 'Hiện bộ lọc'}
+                </Button>
+                <Button variant="outline" onClick={clearFilters}>
+                  Xóa bộ lọc
+                </Button>
+              </div>
+            </CardHeader>
+            {showFilters && (
+              <CardContent>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {/* Filter ngày bắt đầu */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="start_date">Từ ngày</Label>
+                    <Input
+                      id="start_date"
+                      type="date"
+                      value={filters.start_date}
+                      onChange={(e) => setFilters({ ...filters, start_date: e.target.value })}
+                    />
+                  </div>
+                  {/* Filter ngày kết thúc */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="end_date">Đến ngày</Label>
+                    <Input
+                      id="end_date"
+                      type="date"
+                      value={filters.end_date}
+                      onChange={(e) => setFilters({ ...filters, end_date: e.target.value })}
+                    />
+                  </div>
+                  {/* Filter số tiền từ */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="amount_min">Số tiền từ</Label>
+                    <Input
+                      id="amount_min"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Từ..."
+                      value={filters.amount_min ? Number(filters.amount_min).toLocaleString('vi-VN') : ''}
+                      onChange={(e) => {
+                        // Xóa ký tự không phải số
+                        const raw = e.target.value.replace(/[^\d]/g, '');
+                        setFilters({ ...filters, amount_min: raw });
+                      }}
+                    />
+                  </div>
+                  {/* Filter số tiền đến */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="amount_max">Số tiền đến</Label>
+                    <Input
+                      id="amount_max"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Đến..."
+                      value={filters.amount_max ? Number(filters.amount_max).toLocaleString('vi-VN') : ''}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/[^\d]/g, '');
+                        setFilters({ ...filters, amount_max: raw });
+                      }}
+                    />
+                  </div>
+                  {/* Filter loại tiền */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_currency">Loại tiền</Label>
+                    <Select value={filters.currency_id} onValueChange={(value) => setFilters({ ...filters, currency_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả loại tiền" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Tất cả loại tiền</SelectItem>
+                        {currencies.map(currency => (
+                          <SelectItem key={currency.id} value={currency.id.toString()}>
+                            {currency.code}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {/* Filter kỳ */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_period">Kỳ</Label>
+                    <Select value={filters.period_id} onValueChange={(value) => setFilters({ ...filters, period_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả kỳ" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm kỳ..."
+                            value={filterPeriodSearch}
+                            onChange={(e) => setFilterPeriodSearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        <SelectItem value="all">Tất cả kỳ</SelectItem>
+                        {periods.filter(p => p.name?.toLowerCase().includes(filterPeriodSearch.toLowerCase()) || p.code?.toLowerCase().includes(filterPeriodSearch.toLowerCase())).map((period) => (
+                          <SelectItem key={period.id} value={period.id.toString()}>
+                            {period.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {/* Filter loại dòng tiền */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_cash_flow_type">Loại dòng tiền</Label>
+                    <Select value={filters.cash_flow_type_id} onValueChange={(value) => setFilters({ ...filters, cash_flow_type_id: value, cash_flow_id: 'all' })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả loại dòng tiền" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm loại dòng tiền..."
+                            value={filterBudgetTypeSearch}
+                            onChange={e => setFilterBudgetTypeSearch(e.target.value)}
+                            onKeyDown={e => e.stopPropagation()}
+                            onClick={e => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        <SelectItem value="all">Tất cả loại dòng tiền</SelectItem>
+                        {cashFlowTypes
+                          .filter(type =>
+                            !filterBudgetTypeSearch || type.name.toLowerCase().includes(filterBudgetTypeSearch.toLowerCase())
+                          )
+                          .map(type => (
+                            <SelectItem key={type.id} value={type.id.toString()}>{type.name}</SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {/* Filter dòng tiền */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_cash_flow">Dòng tiền</Label>
+                    <Select value={filters.cash_flow_id} onValueChange={(value) => setFilters({ ...filters, cash_flow_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả dòng tiền" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm dòng tiền..."
+                            value={filterCashFlowSearch}
+                            onChange={(e) => setFilterCashFlowSearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        <SelectItem value="all">Tất cả dòng tiền</SelectItem>
+                        {getFilteredCashFlows().map((cashFlow) => (
+                          <SelectItem key={cashFlow.id} value={cashFlow.id.toString()}>
+                            {cashFlow.name} ({cashFlow.code})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_budget_type">Loại ngân sách</Label>
+                    <Select value={filters.budget_type_id} onValueChange={(value) => setFilters({ ...filters, budget_type_id: value, budget_id: 'all' })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả loại ngân sách" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm loại ngân sách..."
+                            value={filterBudgetTypeSearch}
+                            onChange={(e) => setFilterBudgetTypeSearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        <SelectItem value="all">Tất cả loại ngân sách</SelectItem>
+                        {filterBudgetTypes(filterBudgetTypeSearch).map((budgetType) => (
+                          <SelectItem key={budgetType.id} value={budgetType.id.toString()}>
+                            {budgetType.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_budget">Ngân sách</Label>
+                    <Select value={filters.budget_id} onValueChange={(value) => setFilters({ ...filters, budget_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả ngân sách" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm ngân sách..."
+                            value={filterBudgetSearch}
+                            onChange={(e) => setFilterBudgetSearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        <SelectItem value="all">Tất cả ngân sách</SelectItem>
+                        {getFilteredBudgets().map((budget) => (
+                          <SelectItem key={budget.id} value={budget.id.toString()}>
+                            {budget.name} ({budget.code})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_department">Phòng ban</Label>
+                    <Select value={filters.deparment_id} onValueChange={(value) => setFilters({ ...filters, deparment_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả phòng ban" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm phòng ban..."
+                            value={filterDepartmentSearch}
+                            onChange={(e) => setFilterDepartmentSearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        <SelectItem value="all">Tất cả phòng ban</SelectItem>
+                        {filterDepartments(filterDepartmentSearch).map((department) => (
+                          <SelectItem key={department.id} value={department.id.toString()}>
+                            {department.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_is_revenue">Thu chi</Label>
+                    <Select value={filters.is_revenue} onValueChange={(value) => setFilters({ ...filters, is_revenue: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Tất cả</SelectItem>
+                        <SelectItem value="true">Doanh thu</SelectItem>
+                        <SelectItem value="false">Chi phí</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Row 3 */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_is_paid">Đã chi</Label>
+                    <Select value={filters.is_paid} onValueChange={(value) => setFilters({ ...filters, is_paid: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Tất cả</SelectItem>
+                        <SelectItem value="true">Đã chi</SelectItem>
+                        <SelectItem value="false">Chưa chi</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_have_documents">Chứng từ</Label>
+                    <Select value={filters.have_documents} onValueChange={(value) => setFilters({ ...filters, have_documents: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Tất cả</SelectItem>
+                        <SelectItem value="true">Đủ chứng từ</SelectItem>
+                        <SelectItem value="false">Thiếu chứng từ</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {/* Empty div để cân bằng grid */}
+                  <div></div>
+                </div>
+              </CardContent>
+            )}
+          </Card>
+        );
+      })()}
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Receipt className="h-5 w-5" />
-            Danh sách giao dịch
-          </CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <Receipt className="h-5 w-5" />
+              Danh sách giao dịch
+            </CardTitle>
+            <div className="min-w-[220px] flex items-center gap-2 justify-end">
+              <div className="bg-success/10 border border-success rounded-lg px-4 py-2 flex flex-col items-end shadow-sm">
+                <span className="text-xs text-muted-foreground font-medium">Tổng tiền</span>
+                <span className="font-bold text-success text-sm">{formatCurrency(totalAmount)}</span>
+              </div>
+              {/* Nút check cân quỹ */}
+              {(() => {
+                const [open, setOpen] = React.useState(false);
+                const [inputValue, setInputValue] = React.useState('');
+                const [result, setResult] = React.useState<number | null>(null);
+                const handleCheck = () => {
+                  const input = parseFloat(inputValue.replace(/\./g, '').replace(/,/g, ''));
+                  if (!isNaN(input)) {
+                    setResult(input + totalAmount);
+                  } else {
+                    setResult(null);
+                  }
+                };
+                return (
+                  <div className="relative">
+                    <Button size="lg" className="bg-blue-500 text-white" variant="outline" onClick={() => setOpen((v) => !v)}>
+                      Kiểm tra cân quỹ
+                    </Button>
+                    {open && (
+                      <div className="absolute right-0 z-50 mt-2 w-64 bg-white border border-border rounded-lg shadow-lg p-4 flex flex-col gap-2">
+                        <label className="text-sm font-medium">Nhập số tiền cần kiểm tra</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          className="border rounded px-2 py-1 focus:outline-none focus:ring w-full"
+                          placeholder="Nhập số tiền..."
+                          value={inputValue ? Number(inputValue.replace(/\D/g, '')).toLocaleString('vi-VN') : ''}
+                          onChange={e => setInputValue(e.target.value.replace(/[^\d]/g, ''))}
+                        />
+                        <Button size="sm" onClick={handleCheck}>
+                          Kiểm tra
+                        </Button>
+                        {result !== null && (
+                          <div className="mt-2 text-sm">
+                            <span>Kết quả: </span>
+                            <span className={result === 0 ? 'text-success' : result > 0 ? 'text-primary' : 'text-destructive'}>
+                              {Number(result).toLocaleString('vi-VN')}
+                            </span>
+                            <span> = Số nhập - Tổng tiền</span>
+                          </div>
+                        )}
+                        <Button style={{ backgroundColor: "red" }} size="sm" onClick={() => { setOpen(false); setInputValue(''); setResult(null); }}>
+                          Đóng
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
           <CardDescription>
-            Tổng cộng {total} giao dịch{totalPages > 1 ? ` - Trang ${page}/${totalPages}` : ''}
+            Tổng cộng <span className="font-bold text-primary">{total}</span> giao dịch{totalPages > 1 ? ` - Trang ${page}/${totalPages}` : ''}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -564,7 +1319,12 @@ const Transactions = () => {
                   <TableHead>Mô tả</TableHead>
                   <TableHead>Dòng tiền</TableHead>
                   <TableHead>Ngân sách</TableHead>
+                  <TableHead>Đối tác</TableHead>
                   <TableHead>Số tiền</TableHead>
+                  <TableHead>Tỷ giá</TableHead>
+                  <TableHead>Loại tiền</TableHead>
+                  <TableHead>Đã chi</TableHead>
+                  <TableHead>Chứng từ</TableHead>
                   <TableHead>Ngày giao dịch</TableHead>
                   <TableHead className="text-right">Thao tác</TableHead>
                 </TableRow>
@@ -572,85 +1332,171 @@ const Transactions = () => {
               <TableBody>
                 {transactions.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8">
-                      <div className="flex flex-col items-center gap-2">
+                    <TableCell colSpan={11} className="p-0" style={{ height: '300px' }}>
+                      <div className="flex flex-col items-center justify-center h-full w-full gap-2" style={{ minHeight: '300px' }}>
                         <Receipt className="h-8 w-8 text-muted-foreground" />
-                        <p className="text-muted-foreground">Không có giao dịch nào</p>
+                        <p className="text-muted-foreground text-center">Không có giao dịch nào</p>
                       </div>
                     </TableCell>
                   </TableRow>
                 ) : (
-                  transactions.map((transaction) => (
-                    <TableRow key={transaction.id}>
-                      <TableCell className="max-w-xs">
-                        <div className="truncate">{transaction.description}</div>
-                      </TableCell>
-                      <TableCell>
-                        <div>
-                          <div className="font-medium">{transaction.CashFlow?.name || 'N/A'}</div>
-                          <div className="text-sm text-muted-foreground">
-                            {transaction.CashFlow?.Department?.name}
+                  transactions.map((transaction) => {
+                    const currency = transaction.Currency;
+                    const isVND = currency?.code === 'VND';
+                    return (
+                      <TableRow key={transaction.id}>
+                        <TableCell className="max-w-xs">
+                          <div className="truncate">{transaction.description}</div>
+                        </TableCell>
+                        <TableCell>
+                          <div>
+                            <div className="font-medium">{transaction.CashFlow?.name || 'N/A'}</div>
+                            <div className="text-sm text-muted-foreground">
+                              {transaction.CashFlow?.Department?.name}
+                            </div>
                           </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div>
-                          <div className="font-medium">{transaction.Budget?.name || 'N/A'}</div>
-                          <div className="text-sm text-muted-foreground">
-                            {transaction.Budget?.BudgetType?.name}
+                        </TableCell>
+                        <TableCell>
+                          <div>
+                            <div className="font-medium">{transaction.Budget?.name || 'N/A'}</div>
+                            <div className="text-sm text-muted-foreground">
+                              {transaction.Budget?.BudgetType?.name}
+                            </div>
                           </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className={`font-medium ${getAmountColor(transaction.amount)}`}>
-                          {formatCurrency(transaction.amount)}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        {new Date(transaction.transaction_day).toLocaleDateString('vi-VN')}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleEdit(transaction)}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => handleDelete(transaction.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))
+                        </TableCell>
+
+                        <TableCell>
+                          {transaction.partner_info || '-'}
+                        </TableCell>
+                        <TableCell>
+                          <div className={`font-medium ${getAmountColor(transaction.amount)}`}>
+                            {transaction.foreign_currency
+                              ? `${parseFloat(transaction.foreign_currency).toLocaleString()} ${currency?.code} | ${formatCurrency(transaction.amount)}`
+                              : formatCurrency(transaction.amount)}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {isVND ? '-' : transaction.exchange_value || '-'}
+                        </TableCell>
+                        <TableCell>
+                          {currency ? `${currency.name} (${currency.code})` : 'N/A'}
+                        </TableCell>
+                        <TableCell>
+                          {transaction.is_paid ? 'Đã chi' : 'Chưa chi'}
+                        </TableCell>
+                        <TableCell>
+                          {transaction.have_documents ? 'Đủ chứng từ' : 'Thiếu chứng từ'}
+                        </TableCell>
+                        <TableCell>
+                          {new Date(transaction.transaction_day).toLocaleDateString('vi-VN')}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex flex-col items-end gap-2">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => {
+                                setViewingTransaction(transaction);
+                                setIsViewDialogOpen(true);
+                              }}
+                              aria-label="Xem chi tiết"
+                            >
+                              <Eye className="h-5 w-5" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              onClick={() => handleEdit(transaction)}
+                              aria-label="Sửa"
+                            >
+                              <Edit className="h-5 w-5" />
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="icon"
+                              onClick={() => handleDelete(transaction.id)}
+                              aria-label="Xóa"
+                            >
+                              <Trash2 className="h-5 w-5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                        {/* Modal xem chi tiết giao dịch */}
+                        <Dialog open={isViewDialogOpen} onOpenChange={setIsViewDialogOpen}>
+                          <DialogContent className="max-w-lg">
+                            <DialogHeader>
+                              <DialogTitle>Chi tiết giao dịch</DialogTitle>
+                              <DialogDescription>Thông tin chi tiết về giao dịch</DialogDescription>
+                            </DialogHeader>
+                            {viewingTransaction && (
+                              <div className="space-y-4">
+                                <div>
+                                  <span className="font-semibold">Mô tả:</span> {viewingTransaction.description}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Dòng tiền:</span> {viewingTransaction.CashFlow?.name} ({viewingTransaction.CashFlow?.code})
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Ngân sách:</span> {viewingTransaction.Budget?.name} ({viewingTransaction.Budget?.code})
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Loại tiền:</span> {viewingTransaction.Currency ? `${viewingTransaction.Currency.name} (${viewingTransaction.Currency.code})` : 'N/A'}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Đối tác:</span> {viewingTransaction.partner_info || '-'}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Số tiền:</span> {viewingTransaction.foreign_currency
+                                    ? `${parseFloat(viewingTransaction.foreign_currency).toLocaleString()} ${viewingTransaction.Currency?.code} | ${formatCurrency(viewingTransaction.amount)}`
+                                    : formatCurrency(viewingTransaction.amount)}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Tỷ giá:</span> {viewingTransaction.exchange_value || '-'}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Đã chi:</span> {viewingTransaction.is_paid ? 'Đã chi' : 'Chưa chi'}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Chứng từ:</span> {viewingTransaction.have_documents ? 'Đủ chứng từ' : 'Thiếu chứng từ'}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Ngày giao dịch:</span> {new Date(viewingTransaction.transaction_day).toLocaleDateString('vi-VN')}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Tạo lúc:</span> {new Date(viewingTransaction.createdAt).toLocaleString('vi-VN')}
+                                </div>
+                                <div>
+                                  <span className="font-semibold">Cập nhật lúc:</span> {new Date(viewingTransaction.updatedAt).toLocaleString('vi-VN')}
+                                </div>
+                              </div>
+                            )}
+                          </DialogContent>
+                        </Dialog>
+                      </TableRow>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>
           )}
-          
+
           {totalPages > 1 && (
             <>
               {/* Divider */}
               <div className="border-t border-border/50 mt-6"></div>
-              
+
               <div className="mt-6 space-y-4">
                 {/* Pagination Controls */}
                 <div className="flex justify-center">
                   <Pagination>
                     <PaginationContent className="gap-1">
                       <PaginationItem>
-                        <PaginationPrevious 
+                        <PaginationPrevious
                           onClick={() => handlePageChange(page - 1)}
                           className={`
                             transition-all duration-200 
-                            ${page === 1 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === 1
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -658,12 +1504,12 @@ const Transactions = () => {
                       </PaginationItem>
                       {renderPaginationItems()}
                       <PaginationItem>
-                        <PaginationNext 
+                        <PaginationNext
                           onClick={() => handlePageChange(page + 1)}
                           className={`
                             transition-all duration-200
-                            ${page === totalPages 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === totalPages
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -672,7 +1518,7 @@ const Transactions = () => {
                     </PaginationContent>
                   </Pagination>
                 </div>
-                
+
                 {/* Pagination Info */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
                   <div className="text-sm text-muted-foreground">

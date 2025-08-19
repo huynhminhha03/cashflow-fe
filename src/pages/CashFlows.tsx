@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Edit, Trash2, TrendingUp } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, TrendingUp, Filter } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -59,6 +59,12 @@ const CashFlows = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingCashFlow, setEditingCashFlow] = useState<CashFlow | null>(null);
+  const [filters, setFilters] = useState({
+    deparment_id: '',
+    cash_flow_type_id: '',
+  });
+  const [departmentSearch, setDepartmentSearch] = useState('');
+  const [cashFlowTypeSearch, setCashFlowTypeSearch] = useState('');
   const [formData, setFormData] = useState({
     name: '',
     code: '',
@@ -70,11 +76,17 @@ const CashFlows = () => {
   const fetchCashFlows = async () => {
     try {
       setLoading(true);
-      const response = await CashFlowService.getAll({
+      const params: any = {
         page,
         limit: itemsPerPage,
         search: search || undefined,
-      });
+      };
+
+      // Add filters
+      if (filters.deparment_id) params.deparment_id = parseInt(filters.deparment_id);
+      if (filters.cash_flow_type_id) params.cash_flow_type_id = parseInt(filters.cash_flow_type_id);
+
+      const response = await CashFlowService.getAll(params);
 
       if (response.success) {
         const cashFlowData = response.data.cashFlows || response.data.cashFlow;
@@ -132,14 +144,24 @@ const CashFlows = () => {
 
   // Debounce search effect - chỉ gọi khi search thay đổi
   useEffect(() => {
+    if (search === '') {
+      setPage(1);
+      fetchCashFlows();
+      return;
+    }
     
     const timer = setTimeout(() => {
-      setPage(page); // Reset to first page when searching
+      setPage(1); // Reset to first page when searching
       fetchCashFlows();
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [search, page]);
+  }, [search]);
+
+  // Fetch cash flows when page or filters change
+  useEffect(() => {
+    fetchCashFlows();
+  }, [page, filters]);
 
   // Fetch reference data chỉ 1 lần khi component mount
   useEffect(() => {
@@ -233,6 +255,31 @@ const CashFlows = () => {
       deparment_id: '',
       cash_flow_type_id: '',
     });
+  };
+
+  const clearFilters = () => {
+    setFilters({
+      deparment_id: '',
+      cash_flow_type_id: '',
+    });
+    setDepartmentSearch('');
+    setCashFlowTypeSearch('');
+  };
+
+  // Helper functions for search filtering
+  const filterDepartments = (departments: Department[], search: string) => {
+    if (!search) return departments;
+    return departments.filter(dept =>
+      dept.name?.toLowerCase().includes(search.toLowerCase())
+    );
+  };
+
+  const filterCashFlowTypes = (types: CashFlowType[], search: string) => {
+    if (!search) return types;
+    return types.filter(type =>
+      type.name?.toLowerCase().includes(search.toLowerCase()) ||
+      type.code?.toLowerCase().includes(search.toLowerCase())
+    );
   };
 
   const handlePageChange = (newPage: number) => {
@@ -399,6 +446,77 @@ const CashFlows = () => {
           </DialogContent>
         </Dialog>
       </div>
+
+      {/* Filters */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Filter className="h-5 w-5" />
+            Bộ lọc
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="filter_department">Phòng ban</Label>
+              <Select value={filters.deparment_id || "all"} onValueChange={(value) => setFilters({ ...filters, deparment_id: value === "all" ? "" : value })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Tất cả phòng ban" />
+                </SelectTrigger>
+                <SelectContent>
+                  <div className="p-2">
+                    <Input
+                      placeholder="Tìm kiếm phòng ban..."
+                      value={departmentSearch}
+                      onChange={(e) => setDepartmentSearch(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="mb-2"
+                    />
+                  </div>
+                  <SelectItem value="all">Tất cả phòng ban</SelectItem>
+                  {filterDepartments(departments, departmentSearch).map((dept) => (
+                    <SelectItem key={dept.id} value={dept.id.toString()}>
+                      {dept.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="filter_cash_flow_type">Loại dòng tiền</Label>
+              <Select value={filters.cash_flow_type_id || "all"} onValueChange={(value) => setFilters({ ...filters, cash_flow_type_id: value === "all" ? "" : value })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Tất cả loại dòng tiền" />
+                </SelectTrigger>
+                <SelectContent>
+                  <div className="p-2">
+                    <Input
+                      placeholder="Tìm kiếm loại dòng tiền..."
+                      value={cashFlowTypeSearch}
+                      onChange={(e) => setCashFlowTypeSearch(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="mb-2"
+                    />
+                  </div>
+                  <SelectItem value="all">Tất cả loại dòng tiền</SelectItem>
+                  {filterCashFlowTypes(cashFlowTypes, cashFlowTypeSearch).map((type) => (
+                    <SelectItem key={type.id} value={type.id.toString()}>
+                      {type.name} ({type.code})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-end">
+              <Button variant="outline" onClick={clearFilters} className="w-full">
+                Xóa bộ lọc
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

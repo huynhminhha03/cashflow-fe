@@ -7,7 +7,8 @@ import {
   ArrowLeftRight,
   Receipt,
   Settings,
-  LogOut
+  LogOut,
+  Coins
 } from 'lucide-react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -66,11 +67,16 @@ const getMenuItems = (t: (key: string) => string) => [
     icon: TrendingUp, // Use an existing icon as a placeholder
   },
   {
-
     titleKey: "nav.transactions",
     title: t("nav.transactions"),
     url: "/transactions",
     icon: Receipt,
+  },
+  {
+    titleKey: "nav.currencies",
+    title: t("nav.currencies"),
+    url: "/currencies",
+    icon: Coins,
   },
 ];
 
