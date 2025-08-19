@@ -1,3 +1,4 @@
+import React from 'react';
 import { useState, useEffect } from 'react';
 import { Plus, Search, Edit, Trash2, Receipt, Filter, Calendar, Eye } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -56,6 +57,7 @@ import {
 import {
   TransactionService,
   CashFlowService,
+  CashFlowTypeService,
   BudgetService,
   BudgetTypeService,
   DepartmentService,
@@ -75,13 +77,13 @@ const Transactions = () => {
   const location = useLocation();
   const [filtersReady, setFiltersReady] = useState(false);
   const [totalAmount, setTotalAmount] = useState(0);
-  // Thêm state cho kỳ
   const [periods, setPeriods] = useState([]);
   const [filterPeriodSearch, setFilterPeriodSearch] = useState('');
   const [viewingTransaction, setViewingTransaction] = useState<Transaction | null>(null);
   const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [cashFlows, setCashFlows] = useState<CashFlow[]>([]);
+  const [cashFlowTypes, setCashFlowTypes] = useState<any[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [budgetTypes, setBudgetTypes] = useState<BudgetType[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -214,6 +216,17 @@ const Transactions = () => {
       });
     } finally {
       setLoading(false);
+    }
+  };
+  const fetchCashFlowTypes = async () => {
+    try {
+      const response = await CashFlowTypeService.getAll({ limit: 100 });
+      if (response.success) {
+        const cashFlowTypeData = response.data.cashFlowTypes || response.data.cashFlowType;
+        setCashFlowTypes(Array.isArray(cashFlowTypeData) ? cashFlowTypeData : []);
+      }
+    } catch (error) {
+      console.error('Error fetching cash flow types:', error);
     }
   };
 
@@ -381,7 +394,16 @@ const Transactions = () => {
     fetchDepartments();
     fetchCurrencies();
     fetchPeriods();
+    fetchCashFlowTypes();
   }, []);
+  // Lọc dòng tiền theo loại dòng tiền đã chọn
+  const getFilteredCashFlows = () => {
+    let filtered = cashFlows;
+    if (filters.cash_flow_type_id && filters.cash_flow_type_id !== 'all') {
+      filtered = filtered.filter(cf => cf.cash_flow_type_id && cf.cash_flow_type_id.toString() === filters.cash_flow_type_id);
+    }
+    return filterCashFlows(filterCashFlowSearch).filter(cf => filtered.includes(cf));
+  };
 
   // Reset budget_id khi budget_type_id thay đổi để tránh conflict
   useEffect(() => {
@@ -904,236 +926,244 @@ const Transactions = () => {
       </div>
 
       {/* Filters */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Filter className="h-5 w-5" />
-            <CardTitle className="text-base">Bộ lọc</CardTitle>
-          </div>
-          <Button variant="outline" onClick={clearFilters} className="ml-auto">
-            Xóa bộ lọc
-          </Button>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Filter kỳ */}
-            <div className="grid gap-2">
-              <Label htmlFor="filter_period">Kỳ</Label>
-              <Select value={filters.period_id} onValueChange={(value) => setFilters({ ...filters, period_id: value })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Tất cả kỳ" />
-                </SelectTrigger>
-                <SelectContent>
-                  <div className="px-2 py-1">
+      {(() => {
+        const [showFilters, setShowFilters] = React.useState(true);
+        // Nút mở/tắt filter và Card bộ lọc
+        return (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Filter className="h-5 w-5" />
+                <CardTitle className="text-base">Bộ lọc</CardTitle>
+              </div>
+              <div className="flex gap-2 ml-auto">
+                <Button variant="outline" onClick={() => setShowFilters((v) => !v)}>
+                  {showFilters ? 'Ẩn bộ lọc' : 'Hiện bộ lọc'}
+                </Button>
+                <Button variant="outline" onClick={clearFilters}>
+                  Xóa bộ lọc
+                </Button>
+              </div>
+            </CardHeader>
+            {showFilters && (
+              <CardContent>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {/* Filter ngày bắt đầu */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="start_date">Từ ngày</Label>
                     <Input
-                      placeholder="Tìm kiếm kỳ..."
-                      value={filterPeriodSearch}
-                      onChange={(e) => setFilterPeriodSearch(e.target.value)}
-                      onKeyDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      className="h-8"
+                      id="start_date"
+                      type="date"
+                      value={filters.start_date}
+                      onChange={(e) => setFilters({ ...filters, start_date: e.target.value })}
                     />
                   </div>
-                  <SelectItem value="all">Tất cả kỳ</SelectItem>
-                  {periods.filter(p => p.name?.toLowerCase().includes(filterPeriodSearch.toLowerCase()) || p.code?.toLowerCase().includes(filterPeriodSearch.toLowerCase())).map((period) => (
-                    <SelectItem key={period.id} value={period.id.toString()}>
-                      {period.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {/* Row 1 */}
-            <div className="grid gap-2">
-              <Label htmlFor="start_date">Từ ngày</Label>
-              <Input
-                id="start_date"
-                type="date"
-                value={filters.start_date}
-                onChange={(e) => setFilters({ ...filters, start_date: e.target.value })}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="end_date">Đến ngày</Label>
-              <Input
-                id="end_date"
-                type="date"
-                value={filters.end_date}
-                onChange={(e) => setFilters({ ...filters, end_date: e.target.value })}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="amount_min">Số tiền từ</Label>
-              <Input
-                id="amount_min"
-                type="number"
-                placeholder="VD: 1000000"
-                value={filters.amount_min}
-                onChange={(e) => setFilters({ ...filters, amount_min: e.target.value })}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="amount_max">Số tiền đến</Label>
-              <Input
-                id="amount_max"
-                type="number"
-                placeholder="VD: 10000000"
-                value={filters.amount_max}
-                onChange={(e) => setFilters({ ...filters, amount_max: e.target.value })}
-              />
-            </div>
+                  {/* Filter ngày kết thúc */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="end_date">Đến ngày</Label>
+                    <Input
+                      id="end_date"
+                      type="date"
+                      value={filters.end_date}
+                      onChange={(e) => setFilters({ ...filters, end_date: e.target.value })}
+                    />
+                  </div>
+                  {/* Filter kỳ */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_period">Kỳ</Label>
+                    <Select value={filters.period_id} onValueChange={(value) => setFilters({ ...filters, period_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả kỳ" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm kỳ..."
+                            value={filterPeriodSearch}
+                            onChange={(e) => setFilterPeriodSearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        <SelectItem value="all">Tất cả kỳ</SelectItem>
+                        {periods.filter(p => p.name?.toLowerCase().includes(filterPeriodSearch.toLowerCase()) || p.code?.toLowerCase().includes(filterPeriodSearch.toLowerCase())).map((period) => (
+                          <SelectItem key={period.id} value={period.id.toString()}>
+                            {period.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {/* Filter loại dòng tiền */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_cash_flow_type">Loại dòng tiền</Label>
+                    <Select value={filters.cash_flow_type_id} onValueChange={(value) => setFilters({ ...filters, cash_flow_type_id: value, cash_flow_id: 'all' })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả loại dòng tiền" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Tất cả loại dòng tiền</SelectItem>
+                        {cashFlowTypes.map(type => (
+                          <SelectItem key={type.id} value={type.id.toString()}>{type.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {/* Filter dòng tiền */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_cash_flow">Dòng tiền</Label>
+                    <Select value={filters.cash_flow_id} onValueChange={(value) => setFilters({ ...filters, cash_flow_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả dòng tiền" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm dòng tiền..."
+                            value={filterCashFlowSearch}
+                            onChange={(e) => setFilterCashFlowSearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        <SelectItem value="all">Tất cả dòng tiền</SelectItem>
+                        {getFilteredCashFlows().map((cashFlow) => (
+                          <SelectItem key={cashFlow.id} value={cashFlow.id.toString()}>
+                            {cashFlow.name} ({cashFlow.code})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_budget_type">Loại ngân sách</Label>
+                    <Select value={filters.budget_type_id} onValueChange={(value) => setFilters({ ...filters, budget_type_id: value, budget_id: 'all' })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả loại ngân sách" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm loại ngân sách..."
+                            value={filterBudgetTypeSearch}
+                            onChange={(e) => setFilterBudgetTypeSearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        <SelectItem value="all">Tất cả loại ngân sách</SelectItem>
+                        {filterBudgetTypes(filterBudgetTypeSearch).map((budgetType) => (
+                          <SelectItem key={budgetType.id} value={budgetType.id.toString()}>
+                            {budgetType.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_budget">Ngân sách</Label>
+                    <Select value={filters.budget_id} onValueChange={(value) => setFilters({ ...filters, budget_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả ngân sách" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm ngân sách..."
+                            value={filterBudgetSearch}
+                            onChange={(e) => setFilterBudgetSearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        <SelectItem value="all">Tất cả ngân sách</SelectItem>
+                        {getFilteredBudgets().map((budget) => (
+                          <SelectItem key={budget.id} value={budget.id.toString()}>
+                            {budget.name} ({budget.code})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_department">Phòng ban</Label>
+                    <Select value={filters.deparment_id} onValueChange={(value) => setFilters({ ...filters, deparment_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả phòng ban" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm phòng ban..."
+                            value={filterDepartmentSearch}
+                            onChange={(e) => setFilterDepartmentSearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        <SelectItem value="all">Tất cả phòng ban</SelectItem>
+                        {filterDepartments(filterDepartmentSearch).map((department) => (
+                          <SelectItem key={department.id} value={department.id.toString()}>
+                            {department.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_is_revenue">Thu chi</Label>
+                    <Select value={filters.is_revenue} onValueChange={(value) => setFilters({ ...filters, is_revenue: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Tất cả</SelectItem>
+                        <SelectItem value="true">Doanh thu</SelectItem>
+                        <SelectItem value="false">Chi phí</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-            {/* Row 2 */}
-            <div className="grid gap-2">
-              <Label htmlFor="filter_cash_flow">Dòng tiền</Label>
-              <Select value={filters.cash_flow_id} onValueChange={(value) => setFilters({ ...filters, cash_flow_id: value })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Tất cả dòng tiền" />
-                </SelectTrigger>
-                <SelectContent>
-                  <div className="px-2 py-1">
-                    <Input
-                      placeholder="Tìm kiếm dòng tiền..."
-                      value={filterCashFlowSearch}
-                      onChange={(e) => setFilterCashFlowSearch(e.target.value)}
-                      onKeyDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      className="h-8"
-                    />
+                  {/* Row 3 */}
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_is_paid">Đã chi</Label>
+                    <Select value={filters.is_paid} onValueChange={(value) => setFilters({ ...filters, is_paid: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Tất cả</SelectItem>
+                        <SelectItem value="true">Đã chi</SelectItem>
+                        <SelectItem value="false">Chưa chi</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
-                  <SelectItem value="all">Tất cả dòng tiền</SelectItem>
-                  {filterCashFlows(filterCashFlowSearch).map((cashFlow) => (
-                    <SelectItem key={cashFlow.id} value={cashFlow.id.toString()}>
-                      {cashFlow.name} ({cashFlow.code})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="filter_budget_type">Loại ngân sách</Label>
-              <Select value={filters.budget_type_id} onValueChange={(value) => setFilters({ ...filters, budget_type_id: value, budget_id: 'all' })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Tất cả loại ngân sách" />
-                </SelectTrigger>
-                <SelectContent>
-                  <div className="px-2 py-1">
-                    <Input
-                      placeholder="Tìm kiếm loại ngân sách..."
-                      value={filterBudgetTypeSearch}
-                      onChange={(e) => setFilterBudgetTypeSearch(e.target.value)}
-                      onKeyDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      className="h-8"
-                    />
+                  <div className="grid gap-2">
+                    <Label htmlFor="filter_have_documents">Chứng từ</Label>
+                    <Select value={filters.have_documents} onValueChange={(value) => setFilters({ ...filters, have_documents: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Tất cả</SelectItem>
+                        <SelectItem value="true">Đủ chứng từ</SelectItem>
+                        <SelectItem value="false">Thiếu chứng từ</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
-                  <SelectItem value="all">Tất cả loại ngân sách</SelectItem>
-                  {filterBudgetTypes(filterBudgetTypeSearch).map((budgetType) => (
-                    <SelectItem key={budgetType.id} value={budgetType.id.toString()}>
-                      {budgetType.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="filter_budget">Ngân sách</Label>
-              <Select value={filters.budget_id} onValueChange={(value) => setFilters({ ...filters, budget_id: value })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Tất cả ngân sách" />
-                </SelectTrigger>
-                <SelectContent>
-                  <div className="px-2 py-1">
-                    <Input
-                      placeholder="Tìm kiếm ngân sách..."
-                      value={filterBudgetSearch}
-                      onChange={(e) => setFilterBudgetSearch(e.target.value)}
-                      onKeyDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      className="h-8"
-                    />
-                  </div>
-                  <SelectItem value="all">Tất cả ngân sách</SelectItem>
-                  {getFilteredBudgets().map((budget) => (
-                    <SelectItem key={budget.id} value={budget.id.toString()}>
-                      {budget.name} ({budget.code})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="filter_department">Phòng ban</Label>
-              <Select value={filters.deparment_id} onValueChange={(value) => setFilters({ ...filters, deparment_id: value })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Tất cả phòng ban" />
-                </SelectTrigger>
-                <SelectContent>
-                  <div className="px-2 py-1">
-                    <Input
-                      placeholder="Tìm kiếm phòng ban..."
-                      value={filterDepartmentSearch}
-                      onChange={(e) => setFilterDepartmentSearch(e.target.value)}
-                      onKeyDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      className="h-8"
-                    />
-                  </div>
-                  <SelectItem value="all">Tất cả phòng ban</SelectItem>
-                  {filterDepartments(filterDepartmentSearch).map((department) => (
-                    <SelectItem key={department.id} value={department.id.toString()}>
-                      {department.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="filter_is_revenue">Thu chi</Label>
-              <Select value={filters.is_revenue} onValueChange={(value) => setFilters({ ...filters, is_revenue: value })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Tất cả" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả</SelectItem>
-                  <SelectItem value="true">Doanh thu</SelectItem>
-                  <SelectItem value="false">Chi phí</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Row 3 */}
-            <div className="grid gap-2">
-              <Label htmlFor="filter_is_paid">Đã chi</Label>
-              <Select value={filters.is_paid} onValueChange={(value) => setFilters({ ...filters, is_paid: value })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Tất cả" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả</SelectItem>
-                  <SelectItem value="true">Đã chi</SelectItem>
-                  <SelectItem value="false">Chưa chi</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="filter_have_documents">Chứng từ</Label>
-              <Select value={filters.have_documents} onValueChange={(value) => setFilters({ ...filters, have_documents: value })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Tất cả" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả</SelectItem>
-                  <SelectItem value="true">Đủ chứng từ</SelectItem>
-                  <SelectItem value="false">Thiếu chứng từ</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {/* Empty div để cân bằng grid */}
-            <div></div>
-          </div>
-        </CardContent>
-      </Card>
+                  {/* Empty div để cân bằng grid */}
+                  <div></div>
+                </div>
+              </CardContent>
+            )}
+          </Card>
+        );
+      })()}
 
       <Card>
         <CardHeader>
@@ -1194,7 +1224,7 @@ const Transactions = () => {
                     <TableCell colSpan={6} className="text-center py-8">
                       <div className="flex flex-col items-center gap-2">
                         <Receipt className="h-8 w-8 text-muted-foreground" />
-                        <p className="text-muted-foreground">Không có giao dịch nào</p>
+                        <p className="text-muted-foreground text-center">Không có giao dịch nào</p>
                       </div>
                     </TableCell>
                   </TableRow>
