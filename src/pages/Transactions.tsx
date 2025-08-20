@@ -1247,7 +1247,7 @@ const Transactions = () => {
                 const handleCheck = () => {
                   const input = parseFloat(inputValue.replace(/\./g, '').replace(/,/g, ''));
                   if (!isNaN(input)) {
-                    setResult(input + totalAmount);
+                    setResult(input - totalAmount);
                   } else {
                     setResult(null);
                   }
