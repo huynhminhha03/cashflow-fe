@@ -532,6 +532,7 @@ export interface Currency {
   name: string;
   code: string;
   symbol: string;
+  exchange_value: string;
   is_default: boolean;
   createdAt: string;
   updatedAt: string;
@@ -541,6 +542,7 @@ export interface CreateCurrencyRequest {
   name: string;
   code: string;
   symbol: string;
+  exchange_value: string;
   is_default?: boolean;
 }
 
@@ -548,6 +550,7 @@ export interface UpdateCurrencyRequest {
   name?: string;
   code?: string;
   symbol?: string;
+  exchange_value?: string;
   is_default?: boolean;
 }
 

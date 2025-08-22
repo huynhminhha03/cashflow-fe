@@ -69,7 +69,8 @@ const Currencies: React.FC = () => {
   const [formData, setFormData] = useState<CreateCurrencyRequest>({
     name: '',
     code: '',
-    symbol: ''
+    symbol: '',
+    exchange_value: ''
   });
   
   const { toast } = useToast();
@@ -140,6 +141,7 @@ const Currencies: React.FC = () => {
       name: '',
       code: '',
       symbol: '',
+      exchange_value: '',
       is_default: false
     });
     setEditingCurrency(null);
@@ -183,7 +185,8 @@ const Currencies: React.FC = () => {
     setFormData({
       name: currency.name,
       code: currency.code,
-      symbol: currency.symbol
+      symbol: currency.symbol,
+      exchange_value: currency.exchange_value
     });
     setIsDialogOpen(true);
   };
@@ -250,7 +253,17 @@ const Currencies: React.FC = () => {
                   maxLength={3}
                 />
               </div>
-              
+              <div>
+                <Label htmlFor="exchange_value">Tỷ giá *</Label>
+                <Input
+                  id="exchange_value"
+                  value={formData.exchange_value}
+                  onChange={(e) => setFormData({ ...formData, exchange_value: e.target.value.toUpperCase() })}
+                  placeholder="Ví dụ: 1.00"
+                  required
+                  maxLength={3}
+                />
+              </div>
               <div>
                 <Label htmlFor="symbol">Ký hiệu *</Label>
                 <Input
@@ -335,6 +348,7 @@ const Currencies: React.FC = () => {
                   <TableRow>
                     <TableHead>Tên tiền tệ</TableHead>
                     <TableHead>Mã</TableHead>
+                    <TableHead>Tỷ giá</TableHead>
                     <TableHead>Ký hiệu</TableHead>
                     <TableHead>Ngày tạo</TableHead>
                     <TableHead className="text-right">Thao tác</TableHead>
@@ -347,6 +361,7 @@ const Currencies: React.FC = () => {
                       <TableCell>
                         <Badge variant="secondary">{currency.code}</Badge>
                       </TableCell>
+                      <TableCell className="text-sm">{currency.exchange_value}</TableCell>
                       <TableCell className="text-lg">{currency.symbol}</TableCell>
                      
                       <TableCell>{formatDate(currency.createdAt)}</TableCell>

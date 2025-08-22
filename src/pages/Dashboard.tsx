@@ -13,10 +13,16 @@ import Filter from '@/components/ui/filter';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { link } from 'fs';
 import { useNavigate } from 'react-router-dom';
+import TransactionDialog from '@/components/transaction/transactionDialog';
 
 
 const Dashboard = () => {
   const navigate = useNavigate();
+
+  // TransactionDialog state
+  const [isTransactionDialogOpen, setIsTransactionDialogOpen] = useState(false);
+  const [transactionDialogFilters, setTransactionDialogFilters] = useState<Record<string, any>>({});
+
   // ...existing code...
   // Lấy tất cả dữ liệu khi vào trang lần đầu
   useEffect(() => {
@@ -211,10 +217,8 @@ const Dashboard = () => {
     return (values: Record<string, string>) => setter(prev => ({ ...prev, ...values }));
   }
 
-  // Helper function to build transaction URL with current dashboard filters and additional params
-  const buildTransactionUrl = (additionalParams: Record<string, any> = {}) => {
-    const params = new URLSearchParams();
-
+  // Helper function to open transaction dialog with filters
+  const openTransactionDialog = (additionalParams: Record<string, any> = {}) => {
     // Collect all filters from different dashboard sections
     const allFilters = [overviewFilter, trendFilter, cashFLStatsFilter, topDepartmentsFilter, budgetUtilizationFilter, tranStatsByCLFilter];
 
@@ -228,28 +232,19 @@ const Dashboard = () => {
       });
     });
 
-    console.log('buildTransactionUrl called with:', additionalParams);
+    console.log('openTransactionDialog called with:', additionalParams);
     console.log('All dashboard filters merged:', currentFilters);
 
-    // Add all available filters to params
-    Object.entries(currentFilters).forEach(([key, value]) => {
-      if (value && value !== '' && value !== 'all') {
-        params.set(key, value);
-      }
-    });
+    // Merge current filters with additional parameters
+    const finalFilters = {
+      ...currentFilters,
+      ...additionalParams
+    };
 
-    // Add additional specific parameters (these will override dashboard filters if same key)
-    Object.entries(additionalParams).forEach(([key, value]) => {
-      if (value != null && value !== '' && value !== 'all') {
-        params.set(key, value.toString());
-      }
-    });
+    console.log('Final dialog filters:', finalFilters);
 
-    const queryString = params.toString();
-    const finalUrl = queryString ? `/transactions?${queryString}` : '/transactions';
-
-    console.log('Final transaction URL:', finalUrl);
-    return finalUrl;
+    setTransactionDialogFilters(finalFilters);
+    setIsTransactionDialogOpen(true);
   };
 
   // Filter fields (fix type)
@@ -513,7 +508,7 @@ const Dashboard = () => {
       description: t('dashboard.transactionsDescription'),
       icon: FileText,
       color: 'text-blue-600',
-      onClick: () => navigate(buildTransactionUrl())
+      onClick: () => openTransactionDialog()
     },
     {
       title: t('dashboard.totalRevenue'),
@@ -521,7 +516,7 @@ const Dashboard = () => {
       description: t('dashboard.totalValueDescription'),
       icon: DollarSign,
       color: 'text-green-600',
-      onClick: () => navigate(buildTransactionUrl())
+      onClick: () => openTransactionDialog()
     },
     {
       title: t('dashboard.activeDepartments'),
@@ -598,11 +593,11 @@ const Dashboard = () => {
                 {overview && overview.departmentStats.map((dept, index) => (
                   <div key={dept['CashFlow.Department.id']}
                     className="flex items-center justify-between cursor-pointer hover:bg-accent/40 rounded transition"
-                    onClick={() => navigate(buildTransactionUrl({ deparment_id: dept['CashFlow.Department.id'] }))}
+                    onClick={() => openTransactionDialog({ deparment_id: dept['CashFlow.Department.id'] })}
                     tabIndex={0}
                     onKeyDown={e => {
                       if (e.key === 'Enter' || e.key === ' ') {
-                        navigate(buildTransactionUrl({ deparment_id: dept['CashFlow.Department.id'] }));
+                        openTransactionDialog({ deparment_id: dept['CashFlow.Department.id'] });
                       }
                     }}
                     role="button"
@@ -641,11 +636,11 @@ const Dashboard = () => {
                 {overview && overview.budgetTypeStats.map((budget, index) => (
                   <div key={budget['Budget.BudgetType.id']}
                     className="flex items-center justify-between cursor-pointer hover:bg-accent/40 rounded transition"
-                    onClick={() => navigate(buildTransactionUrl({ budget_type_id: budget['Budget.BudgetType.id'] }))}
+                    onClick={() => openTransactionDialog({ budget_type_id: budget['Budget.BudgetType.id'] })}
                     tabIndex={0}
                     onKeyDown={e => {
                       if (e.key === 'Enter' || e.key === ' ') {
-                        navigate(buildTransactionUrl({ budget_type_id: budget['Budget.BudgetType.id'] }));
+                        openTransactionDialog({ budget_type_id: budget['Budget.BudgetType.id'] });
                       }
                     }}
                     role="button"
@@ -718,11 +713,11 @@ const Dashboard = () => {
                           {pagedTrends.map((trend, idx) => (
                             <TableRow key={idx + (trendPage - 1) * trendPageSize}
                               className="cursor-pointer hover:bg-accent/40 transition"
-                              onClick={() => navigate(buildTransactionUrl())}
+                              onClick={() => openTransactionDialog()}
                               tabIndex={0}
                               onKeyDown={e => {
                                 if (e.key === 'Enter' || e.key === ' ') {
-                                  navigate(buildTransactionUrl());
+                                  openTransactionDialog();
                                 }
                               }}
                               role="button"
@@ -802,11 +797,11 @@ const Dashboard = () => {
                           {pagedCfStats.map(root => [
                             <TableRow key={root.id}
                               className="cursor-pointer hover:bg-accent/40 transition"
-                              onClick={() => navigate(buildTransactionUrl({ cash_flow_id: root.id }))}
+                              onClick={() => openTransactionDialog({ cash_flow_type_id: root.id })}
                               tabIndex={0}
                               onKeyDown={e => {
                                 if (e.key === 'Enter' || e.key === ' ') {
-                                  navigate(buildTransactionUrl({ cash_flow_id: root.id }));
+                                  openTransactionDialog({ cash_flow_type_id: root.id });
                                 }
                               }}
                               role="button"
@@ -820,11 +815,11 @@ const Dashboard = () => {
                             ...(root.childrenStats && root.childrenStats.length > 0
                               ? root.childrenStats.map(child => (
                                 <TableRow key={child.id} className="bg-gray-50 cursor-pointer hover:bg-accent/40 transition"
-                                  onClick={() => navigate(buildTransactionUrl({ cash_flow_id: child.id }))}
+                                  onClick={() => openTransactionDialog({ cash_flow_type_id: child.id })}
                                   tabIndex={0}
                                   onKeyDown={e => {
                                     if (e.key === 'Enter' || e.key === ' ') {
-                                      navigate(buildTransactionUrl({ cash_flow_id: child.id }));
+                                      openTransactionDialog({ cash_flow_type_id: child.id });
                                     }
                                   }}
                                   role="button"
@@ -908,11 +903,11 @@ const Dashboard = () => {
                           {pagedDepartments.map((dept, idx) => (
                             <TableRow key={idx}
                               className="cursor-pointer hover:bg-accent/40 transition"
-                              onClick={() => navigate(buildTransactionUrl({ deparment_id: dept.departmentId || dept.id }))}
+                              onClick={() => openTransactionDialog({ deparment_id: dept.departmentId || dept.id })}
                               tabIndex={0}
                               onKeyDown={e => {
                                 if (e.key === 'Enter' || e.key === ' ') {
-                                  navigate(buildTransactionUrl({ deparment_id: dept.departmentId || dept.id }));
+                                  openTransactionDialog({ deparment_id: dept.departmentId || dept.id });
                                 }
                               }}
                               role="button"
@@ -992,11 +987,11 @@ const Dashboard = () => {
                           {pagedBudget.map((item, idx) => (
                             <TableRow key={idx}
                               className="cursor-pointer hover:bg-accent/40 transition"
-                              onClick={() => navigate(buildTransactionUrl({ budget_id: item.budgetId || item.Budget?.id }))}
+                              onClick={() => openTransactionDialog({ budget_id: item.budgetId || item.Budget?.id })}
                               tabIndex={0}
                               onKeyDown={e => {
                                 if (e.key === 'Enter' || e.key === ' ') {
-                                  navigate(buildTransactionUrl({ budget_id: item.budgetId || item.Budget?.id }));
+                                  openTransactionDialog({ budget_id: item.budgetId || item.Budget?.id });
                                 }
                               }}
                               role="button"
@@ -1091,11 +1086,11 @@ const Dashboard = () => {
                             // Root row
                             <TableRow key={`root-${root.id || idx}`}
                               className="cursor-pointer hover:bg-accent/40 transition"
-                              onClick={() => navigate(buildTransactionUrl({ cash_flow_id: root.id }))}
+                              onClick={() => openTransactionDialog({ cash_flow_type_id: root.id })}
                               tabIndex={0}
                               onKeyDown={e => {
                                 if (e.key === 'Enter' || e.key === ' ') {
-                                  navigate(buildTransactionUrl({ cash_flow_id: root.id }));
+                                  openTransactionDialog({ cash_flow_type_id: root.id });
                                 }
                               }}
                               role="button"
@@ -1111,11 +1106,11 @@ const Dashboard = () => {
                             ...(root.childrenStats && root.childrenStats.length > 0
                               ? root.childrenStats.flatMap(child => [
                                 <TableRow key={`child-${child.id}`} className="bg-gray-50 cursor-pointer hover:bg-accent/40 transition"
-                                  onClick={() => navigate(buildTransactionUrl({ cash_flow_id: child.id }))}
+                                  onClick={() => openTransactionDialog({ cash_flow_type_id: child.id })}
                                   tabIndex={0}
                                   onKeyDown={e => {
                                     if (e.key === 'Enter' || e.key === ' ') {
-                                      navigate(buildTransactionUrl({ cash_flow_id: child.id }));
+                                      openTransactionDialog({ cash_flow_type_id: child.id });
                                     }
                                   }}
                                   role="button"
@@ -1130,11 +1125,11 @@ const Dashboard = () => {
                                 ...(child.cashFlows && child.cashFlows.length > 0
                                   ? child.cashFlows.map((cf, cfIdx) => (
                                     <TableRow key={`childcf-${child.id}-${cfIdx}`} className="bg-gray-100 cursor-pointer hover:bg-accent/40 transition"
-                                      onClick={() => navigate(buildTransactionUrl({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId }))}
+                                      onClick={() => openTransactionDialog({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId })}
                                       tabIndex={0}
                                       onKeyDown={e => {
                                         if (e.key === 'Enter' || e.key === ' ') {
-                                          navigate(buildTransactionUrl({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId }));
+                                          openTransactionDialog({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId });
                                         }
                                       }}
                                       role="button"
@@ -1152,11 +1147,11 @@ const Dashboard = () => {
                               : root.cashFlows && root.cashFlows.length > 0
                                 ? root.cashFlows.map((cf, cfIdx) => (
                                   <TableRow key={`rootcf-${root.id || idx}-${cfIdx}`} className="bg-gray-100 cursor-pointer hover:bg-accent/40 transition"
-                                    onClick={() => navigate(buildTransactionUrl({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId }))}
+                                    onClick={() => openTransactionDialog({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId })}
                                     tabIndex={0}
                                     onKeyDown={e => {
                                       if (e.key === 'Enter' || e.key === ' ') {
-                                        navigate(buildTransactionUrl({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId }));
+                                        openTransactionDialog({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId });
                                       }
                                     }}
                                     role="button"
@@ -1214,6 +1209,13 @@ const Dashboard = () => {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Transaction Dialog */}
+      <TransactionDialog
+        open={isTransactionDialogOpen}
+        onOpenChange={setIsTransactionDialogOpen}
+        initialFilters={transactionDialogFilters}
+      />
     </div>
   );
 };
