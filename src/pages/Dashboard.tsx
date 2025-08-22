@@ -14,6 +14,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { link } from 'fs';
 import { useNavigate } from 'react-router-dom';
 import TransactionDialog from '@/components/transaction/transactionDialog';
+import { DragDropContext, Droppable, Draggable, DropResult } from 'react-beautiful-dnd';
 
 
 const Dashboard = () => {
@@ -120,11 +121,7 @@ const Dashboard = () => {
   const totalBudgetPages = Math.ceil(budgetUtilization.length / budgetPageSize);
   const pagedBudget = budgetUtilization.slice((budgetPage - 1) * budgetPageSize, budgetPage * budgetPageSize);
 
-  // StatsByCL tab
-  const [statsByCLPage, setStatsByCLPage] = useState(1);
-  const statsByCLPageSize = 10;
-  const totalStatsByCLPages = Math.ceil(transactionStatsByCL.length / statsByCLPageSize);
-  const pagedStatsByCL = transactionStatsByCL.slice((statsByCLPage - 1) * statsByCLPageSize, statsByCLPage * statsByCLPageSize);
+  // StatsByCL tab - removed pagination, show all items with scroll
   // Tính toán phân trang sau khi transactionTrends đã được khai báo
   const totalTrendPages = Math.ceil(transactionTrends.length / trendPageSize);
   const pagedTrends = transactionTrends.slice((trendPage - 1) * trendPageSize, trendPage * trendPageSize);
@@ -136,6 +133,19 @@ const Dashboard = () => {
   const [topDepartmentsFilter, setTopDepartmentsFilter] = useState({ start_date: '', end_date: '', limit: '10' });
   const [budgetUtilizationFilter, setBudgetUtilizationFilter] = useState({ start_date: '', end_date: '', budget_type_id: '' });
   const [tranStatsByCLFilter, setTranStatsByCLFilter] = useState({ start_date: '', end_date: '', deparment_id: '', cash_flow_type_id: '' });
+
+  // Drag and drop handler for statsByCL
+  const handleStatsByCLDragEnd = (result: DropResult) => {
+    if (!result.destination) {
+      return;
+    }
+
+    const items = Array.from(transactionStatsByCL);
+    const [reorderedItem] = items.splice(result.source.index, 1);
+    items.splice(result.destination.index, 0, reorderedItem);
+
+    setTransactionStatsByCL(items);
+  };
 
   // Fetch departments
   useEffect(() => {
@@ -1063,144 +1073,129 @@ const Dashboard = () => {
                 <Filter fields={tranStatsByCLFields} values={tranStatsByCLFilter} onChange={handleFilterChange(setTranStatsByCLFilter)} />
               </div>
               <Card className="border border-border/60 mt-2">
-                <CardContent className="p-4">
+                <CardContent className="p-4 max-h-96 overflow-y-auto">
                   {loadingStatsByCL ? (
                     <div className="flex items-center space-x-2"><Loader2 className="h-5 w-5 animate-spin" /><span>{t('common.loading')}</span></div>
                   ) : transactionStatsByCL.length === 0 ? (
                     <div className="text-muted-foreground">{t('common.noData')}</div>
                   ) : (
                     <>
-                      <Table>
-                        <TableHeader>
-                          <TableRow className="bg-gray-50">
-                            <TableHead className="text-left font-semibold">Tên dòng tiền</TableHead>
-                            <TableHead className="text-left font-semibold">Mã</TableHead>
-                            <TableHead className="text-left font-semibold">Phòng ban</TableHead>
-                            <TableHead className="text-right font-semibold">Số tiền</TableHead>
-                            <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
-                            <TableHead className="text-right font-semibold">Trung bình</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {pagedStatsByCL.map((root, idx) => [
-                            // Root row
-                            <TableRow key={`root-${root.id || idx}`}
-                              className="cursor-pointer hover:bg-accent/40 transition"
-                              onClick={() => openTransactionDialog({ cash_flow_type_id: root.id })}
-                              tabIndex={0}
-                              onKeyDown={e => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  openTransactionDialog({ cash_flow_type_id: root.id });
-                                }
-                              }}
-                              role="button"
-                              aria-label={root.name}>
-                              <TableCell className="font-medium">{root.name}</TableCell>
-                              <TableCell>{root.code}</TableCell>
-                              <TableCell>-</TableCell>
-                              <TableCell className="text-right text-teal-700">{formatCurrency(root.totalAmount)}</TableCell>
-                              <TableCell className="text-right">{root.transactionCount} {t('common.items')}</TableCell>
-                              <TableCell className="text-right">{formatCurrency(root.averageAmount || 0)}</TableCell>
-                            </TableRow>,
-                            // ChildrenStats rows
-                            ...(root.childrenStats && root.childrenStats.length > 0
-                              ? root.childrenStats.flatMap(child => [
-                                <TableRow key={`child-${child.id}`} className="bg-gray-50 cursor-pointer hover:bg-accent/40 transition"
-                                  onClick={() => openTransactionDialog({ cash_flow_type_id: child.id })}
-                                  tabIndex={0}
-                                  onKeyDown={e => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                      openTransactionDialog({ cash_flow_type_id: child.id });
-                                    }
-                                  }}
-                                  role="button"
-                                  aria-label={child.name}>
-                                  <TableCell className="pl-8 font-normal">↳ {child.name}</TableCell>
-                                  <TableCell>{child.code}</TableCell>
-                                  <TableCell>-</TableCell>
-                                  <TableCell className="text-right text-teal-500">{formatCurrency(child.totalAmount)}</TableCell>
-                                  <TableCell className="text-right">{child.transactionCount} {t('common.items')}</TableCell>
-                                  <TableCell className="text-right">{formatCurrency(child.averageAmount || 0)}</TableCell>
-                                </TableRow>,
-                                ...(child.cashFlows && child.cashFlows.length > 0
-                                  ? child.cashFlows.map((cf, cfIdx) => (
-                                    <TableRow key={`childcf-${child.id}-${cfIdx}`} className="bg-gray-100 cursor-pointer hover:bg-accent/40 transition"
-                                      onClick={() => openTransactionDialog({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId })}
-                                      tabIndex={0}
-                                      onKeyDown={e => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                          openTransactionDialog({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId });
-                                        }
-                                      }}
-                                      role="button"
-                                      aria-label={cf.CashFlow?.name}>
-                                      <TableCell className="pl-16 font-normal">&nbsp;&nbsp;&nbsp;• {cf.CashFlow?.name}</TableCell>
-                                      <TableCell>{cf.CashFlow?.code}</TableCell>
-                                      <TableCell>{cf.CashFlow?.Department?.name || '-'}</TableCell>
-                                      <TableCell className="text-right">{formatCurrency(cf.totalAmount)}</TableCell>
-                                      <TableCell className="text-right">{cf.transactionCount} {t('common.items')}</TableCell>
-                                      <TableCell className="text-right">{formatCurrency(cf.averageAmount || 0)}</TableCell>
-                                    </TableRow>
-                                  ))
-                                  : [])
-                              ])
-                              : root.cashFlows && root.cashFlows.length > 0
-                                ? root.cashFlows.map((cf, cfIdx) => (
-                                  <TableRow key={`rootcf-${root.id || idx}-${cfIdx}`} className="bg-gray-100 cursor-pointer hover:bg-accent/40 transition"
-                                    onClick={() => openTransactionDialog({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId })}
-                                    tabIndex={0}
-                                    onKeyDown={e => {
-                                      if (e.key === 'Enter' || e.key === ' ') {
-                                        openTransactionDialog({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId });
-                                      }
-                                    }}
-                                    role="button"
-                                    aria-label={cf.CashFlow?.name}>
-                                    <TableCell className="pl-8 font-normal">• {cf.CashFlow?.name}</TableCell>
-                                    <TableCell>{cf.CashFlow?.code}</TableCell>
-                                    <TableCell>{cf.CashFlow?.Department?.name || '-'}</TableCell>
-                                    <TableCell className="text-right">{formatCurrency(cf.totalAmount)}</TableCell>
-                                    <TableCell className="text-right">{cf.transactionCount} {t('common.items')}</TableCell>
-                                    <TableCell className="text-right">{formatCurrency(cf.averageAmount || 0)}</TableCell>
-                                  </TableRow>
-                                ))
-                                : [])
-                          ])}
-                        </TableBody>
-                      </Table>
-                      {totalStatsByCLPages > 1 && (
-                        <div className="flex justify-center items-center gap-2 mt-3">
-                          <button
-                            className="px-2 py-1 border rounded disabled:opacity-50"
-                            onClick={() => setStatsByCLPage(p => Math.max(1, p - 1))}
-                            disabled={statsByCLPage === 1}
-                          >
-                            &lt;
-                          </button>
-                          <input
-                            type="number"
-                            min={1}
-                            max={totalStatsByCLPages}
-                            className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
-                            value={statsByCLPage}
-                            onChange={e => {
-                              let val = Number(e.target.value);
-                              if (isNaN(val)) val = 1;
-                              if (val < 1) val = 1;
-                              if (val > totalStatsByCLPages) val = totalStatsByCLPages;
-                              setStatsByCLPage(val);
-                            }}
-                          />
-                          <span className="text-sm">/ {totalStatsByCLPages}</span>
-                          <button
-                            className="px-2 py-1 border rounded disabled:opacity-50"
-                            onClick={() => setStatsByCLPage(p => Math.min(totalStatsByCLPages, p + 1))}
-                            disabled={statsByCLPage === totalStatsByCLPages}
-                          >
-                            &gt;
-                          </button>
-                        </div>
-                      )}
+                      <DragDropContext onDragEnd={handleStatsByCLDragEnd}>
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="bg-gray-50">
+                              <TableHead className="text-left font-semibold">Tên dòng tiền</TableHead>
+                              <TableHead className="text-left font-semibold">Mã</TableHead>
+                              <TableHead className="text-left font-semibold">Phòng ban</TableHead>
+                              <TableHead className="text-right font-semibold">Số tiền</TableHead>
+                              <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
+                              <TableHead className="text-right font-semibold">Trung bình</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <Droppable droppableId="statsByCL">
+                            {(provided) => (
+                              <TableBody {...provided.droppableProps} ref={provided.innerRef}>
+                                {transactionStatsByCL.map((root, rootIdx) => [
+                                  // Root row
+                                  <Draggable key={`root-${root.id || rootIdx}`} draggableId={`root-${root.id || rootIdx}`} index={rootIdx}>
+                                    {(provided, snapshot) => (
+                                      <TableRow
+                                        ref={provided.innerRef}
+                                        {...provided.draggableProps}
+                                        {...provided.dragHandleProps}
+                                        className={`cursor-pointer hover:bg-accent/40 transition ${snapshot.isDragging ? 'bg-accent/60 shadow-lg' : ''
+                                          }`}
+                                        onClick={() => openTransactionDialog({ cash_flow_type_id: root.id })}
+                                        tabIndex={0}
+                                        onKeyDown={e => {
+                                          if (e.key === 'Enter' || e.key === ' ') {
+                                            openTransactionDialog({ cash_flow_type_id: root.id });
+                                          }
+                                        }}
+                                        role="button"
+                                        aria-label={root.name}
+                                      >
+                                        <TableCell className="font-medium">{root.name}</TableCell>
+                                        <TableCell>{root.code}</TableCell>
+                                        <TableCell>-</TableCell>
+                                        <TableCell className="text-right text-teal-700">{formatCurrency(root.totalAmount)}</TableCell>
+                                        <TableCell className="text-right">{root.transactionCount} {t('common.items')}</TableCell>
+                                        <TableCell className="text-right">{formatCurrency(root.averageAmount || 0)}</TableCell>
+                                      </TableRow>
+                                    )}
+                                  </Draggable>,
+                                  // ChildrenStats rows (non-draggable for now to keep simple structure)
+                                  ...(root.childrenStats && root.childrenStats.length > 0
+                                    ? root.childrenStats.flatMap((child, childIdx) => [
+                                      <TableRow key={`child-${child.id}`} className="bg-gray-50 cursor-pointer hover:bg-accent/40 transition"
+                                        onClick={() => openTransactionDialog({ cash_flow_type_id: child.id })}
+                                        tabIndex={0}
+                                        onKeyDown={e => {
+                                          if (e.key === 'Enter' || e.key === ' ') {
+                                            openTransactionDialog({ cash_flow_type_id: child.id });
+                                          }
+                                        }}
+                                        role="button"
+                                        aria-label={child.name}>
+                                        <TableCell className="pl-8 font-normal">↳ {child.name}</TableCell>
+                                        <TableCell>{child.code}</TableCell>
+                                        <TableCell>-</TableCell>
+                                        <TableCell className="text-right text-teal-500">{formatCurrency(child.totalAmount)}</TableCell>
+                                        <TableCell className="text-right">{child.transactionCount} {t('common.items')}</TableCell>
+                                        <TableCell className="text-right">{formatCurrency(child.averageAmount || 0)}</TableCell>
+                                      </TableRow>,
+                                      // Child's CashFlows
+                                      ...(child.cashFlows && child.cashFlows.length > 0
+                                        ? child.cashFlows.map((cf, cfIdx) => (
+                                          <TableRow key={`childcf-${child.id}-${cfIdx}`} className="bg-gray-100 cursor-pointer hover:bg-accent/40 transition"
+                                            onClick={() => openTransactionDialog({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId })}
+                                            tabIndex={0}
+                                            onKeyDown={e => {
+                                              if (e.key === 'Enter' || e.key === ' ') {
+                                                openTransactionDialog({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId });
+                                              }
+                                            }}
+                                            role="button"
+                                            aria-label={cf.CashFlow?.name}>
+                                            <TableCell className="pl-16 font-normal">&nbsp;&nbsp;&nbsp;• {cf.CashFlow?.name}</TableCell>
+                                            <TableCell>{cf.CashFlow?.code}</TableCell>
+                                            <TableCell>{cf.CashFlow?.Department?.name || '-'}</TableCell>
+                                            <TableCell className="text-right">{formatCurrency(cf.totalAmount)}</TableCell>
+                                            <TableCell className="text-right">{cf.transactionCount} {t('common.items')}</TableCell>
+                                            <TableCell className="text-right">{formatCurrency(cf.averageAmount || 0)}</TableCell>
+                                          </TableRow>
+                                        ))
+                                        : [])
+                                    ])
+                                    : // Root's direct CashFlows if no childrenStats
+                                    root.cashFlows && root.cashFlows.length > 0
+                                      ? root.cashFlows.map((cf, cfIdx) => (
+                                        <TableRow key={`rootcf-${root.id || rootIdx}-${cfIdx}`} className="bg-gray-100 cursor-pointer hover:bg-accent/40 transition"
+                                          onClick={() => openTransactionDialog({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId })}
+                                          tabIndex={0}
+                                          onKeyDown={e => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                              openTransactionDialog({ cash_flow_id: cf.CashFlow?.id || cf.cashFlowId });
+                                            }
+                                          }}
+                                          role="button"
+                                          aria-label={cf.CashFlow?.name}>
+                                          <TableCell className="pl-8 font-normal">• {cf.CashFlow?.name}</TableCell>
+                                          <TableCell>{cf.CashFlow?.code}</TableCell>
+                                          <TableCell>{cf.CashFlow?.Department?.name || '-'}</TableCell>
+                                          <TableCell className="text-right">{formatCurrency(cf.totalAmount)}</TableCell>
+                                          <TableCell className="text-right">{cf.transactionCount} {t('common.items')}</TableCell>
+                                          <TableCell className="text-right">{formatCurrency(cf.averageAmount || 0)}</TableCell>
+                                        </TableRow>
+                                      ))
+                                      : [])
+                                ])}
+                                {provided.placeholder}
+                              </TableBody>
+                            )}
+                          </Droppable>
+                        </Table>
+                      </DragDropContext>
                     </>
                   )}
                 </CardContent>
