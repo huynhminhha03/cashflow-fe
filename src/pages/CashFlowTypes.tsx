@@ -68,6 +68,7 @@ const CashFlowTypes = () => {
     name: '',
     code: '',
     parentId: 'root',
+    position: ''
   });
   const { toast } = useToast();
 
@@ -148,6 +149,7 @@ const CashFlowTypes = () => {
       const submitData = {
         ...formData,
         parentId: formData.parentId && formData.parentId !== 'root' ? parseInt(formData.parentId) : undefined,
+        position: formData.parentId === 'root' && formData.position ? parseInt(formData.position) : undefined,
       };
 
       if (editingCashFlowType) {
@@ -174,6 +176,7 @@ const CashFlowTypes = () => {
         name: '',
         code: '',
         parentId: 'root',
+        position: ''
       });
       fetchCashFlowTypes();
     } catch (error) {
@@ -191,6 +194,7 @@ const CashFlowTypes = () => {
       name: cashFlowType.name,
       code: cashFlowType.code,
       parentId: cashFlowType.parentId?.toString() || 'root',
+      position: cashFlowType.position ? cashFlowType.position.toString() : ''
     });
     setIsDialogOpen(true);
   };
@@ -292,7 +296,8 @@ const CashFlowTypes = () => {
     setFormData({
       name: '',
       code: '',
-      parentId: currentParent ? currentParent.id.toString() : 'root', // Sử dụng 'root' thay vì chuỗi rỗng
+      parentId: currentParent ? currentParent.id.toString() : 'root',
+      position: currentParent ? currentParent.position.toString() : ''
     });
   };
 
@@ -482,7 +487,22 @@ const CashFlowTypes = () => {
                     </p>
                   )}
                 </div>
+
+                {formData.parentId === 'root' && (
+                <div className="grid gap-2">
+                  <Label htmlFor="position">Vị trí</Label>
+                  <Input
+                    id="position"
+                    type="number"
+                    value={formData.position}
+                    onChange={e => setFormData({ ...formData, position: e.target.value })}
+                    placeholder="Vị trí hiển thị (chỉ cho loại gốc)"
+                  />
+                </div>
+              )}
               </div>
+
+              
               <DialogFooter>
                 <Button type="submit">
                   {editingCashFlowType ? 'Cập nhật' : 'Tạo mới'}

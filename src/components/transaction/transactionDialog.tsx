@@ -311,12 +311,12 @@ const TransactionDialog = ({ trigger, open: openProp, onOpenChange, initialFilte
                     periodsRes
                 ] = await Promise.all([
                     CashFlowService.getAll({ limit: 1000 }),
-                    CashFlowTypeService.getAll({ limit: 100 }),
-                    BudgetService.getAll({ limit: 100 }),
-                    BudgetTypeService.getAll({ limit: 100 }),
-                    DepartmentService.getAll({ limit: 100 }),
-                    CurrencyService.getAll({ limit: 100 }),
-                    PeriodService.getAll({ limit: 100 })
+                    CashFlowTypeService.getAll({ limit: 1000 }),
+                    BudgetService.getAll({ limit: 1000 }),
+                    BudgetTypeService.getAll({ limit: 1000 }),
+                    DepartmentService.getAll({ limit: 1000 }),
+                    CurrencyService.getAll({ limit: 1000 }),
+                    PeriodService.getAll({ limit: 1000 })
                 ]);
 
                 if (cashFlowsRes.success && Array.isArray(cashFlowsRes.data.cashFlows)) setCashFlows(cashFlowsRes.data.cashFlows);
@@ -369,7 +369,7 @@ const TransactionDialog = ({ trigger, open: openProp, onOpenChange, initialFilte
                 </DialogHeader>
 
                 <div className="space-y-4">
-                    {/* Search and filters */}
+                    {/* Search and filters
                     <div className="flex gap-4 items-center">
                         <div className="flex-1">
                             <Input
@@ -384,16 +384,39 @@ const TransactionDialog = ({ trigger, open: openProp, onOpenChange, initialFilte
                         >
                             Xóa bộ lọc
                         </Button>
-                    </div>
+                    </div> */}
 
                     {/* Total amount */}
-                    {totalAmount > 0 && (
-                        <div className="p-3 bg-green-50 rounded-lg">
-                            <p className="text-sm font-medium text-green-800">
-                                Tổng tiền: {formatCurrency(totalAmount)}
-                            </p>
+                    <div className="flex items-center justify-between w-full">
+                        {totalAmount  && (
+                            <div className="p-3 bg-green-50 rounded-lg">
+                                <p className="text-sm font-medium text-green-800">
+                                    Tổng tiền: {formatCurrency(totalAmount)}
+                                </p>
+                            </div>
+                        )}
+                        <div className="flex items-center">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="ml-2"
+                                onClick={() => {
+                                    // Build query string from current filters
+                                    const params = new URLSearchParams();
+                                    Object.entries(filters).forEach(([key, value]) => {
+                                        if (value && value !== 'all' && value !== '') {
+                                            params.set(key, value);
+                                        }
+                                    });
+                                    if (search) params.set('search', search);
+                                    if (page) params.set('page', String(page));
+                                    navigate(`/transactions?${params.toString()}`);
+                                }}
+                            >
+                                Xem chi tiết
+                            </Button>
                         </div>
-                    )}
+                    </div>
 
                     {/* Transactions table */}
                     <div className="border rounded-lg">
@@ -404,7 +427,7 @@ const TransactionDialog = ({ trigger, open: openProp, onOpenChange, initialFilte
                                     <TableHead>Số tiền</TableHead>
                                     <TableHead>Ngày giao dịch</TableHead>
                                     <TableHead>Trạng thái</TableHead>
-                                    
+
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -444,7 +467,7 @@ const TransactionDialog = ({ trigger, open: openProp, onOpenChange, initialFilte
                                                     {transaction.is_paid ? 'Đã thanh toán' : 'Chưa thanh toán'}
                                                 </span>
                                             </TableCell>
-                                    
+
                                         </TableRow>
                                     ))
                                 )}

@@ -28,6 +28,14 @@ class ApiClient {
     const response = await fetch(url, config);
 
     if (!response.ok) {
+      // Handle 401 Unauthorized: remove token and reload page
+      if (response.status === 401 && AuthService.getToken && AuthService.getToken()) {
+        if (AuthService.logout) {
+          AuthService.logout();
+        }
+        window.location.reload();
+        throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+      }
       const error = await response.json().catch(() => ({
         message: 'Đã xảy ra lỗi không xác định',
       }));
@@ -131,6 +139,7 @@ export interface CashFlowType {
   name: string;
   code: string;
   parentId?: number;
+  position?: number;
   Parent?: CashFlowType;
   children?: CashFlowType[];
   createdAt: string;
