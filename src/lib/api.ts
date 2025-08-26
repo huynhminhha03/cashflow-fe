@@ -175,6 +175,7 @@ export interface Transaction {
   have_documents?: boolean;
   CashFlow?: CashFlow;
   Budget?: Budget;
+  suggested_code?: string | null;
   Currency?: Currency | null;
   createdAt: string;
   updatedAt: string;

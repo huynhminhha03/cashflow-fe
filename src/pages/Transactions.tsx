@@ -96,6 +96,9 @@ const Transactions = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  // Inline edit state: id of row being edited and staged edits
+  const [editingRowId, setEditingRowId] = useState<number | null>(null);
+  const [rowEdits, setRowEdits] = useState<Partial<Transaction>>({});
   const [filters, setFilters] = useState({
     start_date: '',
     end_date: '',
@@ -163,6 +166,7 @@ const Transactions = () => {
     foreign_currency: '',
     exchange_value: '',
     amount: '',
+    suggested_code: '',
     transaction_day: '',
     is_paid: 'true',
     have_documents: 'false',
@@ -185,9 +189,13 @@ const Transactions = () => {
       setLoading(true);
       const params: any = {
         page,
-        limit: itemsPerPage,
         search: search || undefined,
       };
+
+      // If itemsPerPage === 0 (user selected 'Tất cả'), send a safe large limit to avoid omitting param
+      // This avoids returning infinite/huge result sets unexpectedly while still approximating 'all'.
+      // Only include limit if itemsPerPage > 0. itemsPerPage === 0 means 'all'.
+      if (itemsPerPage > 0) params.limit = itemsPerPage;
 
       // Add filters
       if (filters.start_date) params.start_date = filters.start_date;
@@ -386,6 +394,14 @@ const Transactions = () => {
     fetchTransactions();
   }, [page, filters, filtersReady]);
 
+  // Refetch when itemsPerPage changes
+  useEffect(() => {
+    setPage(1);
+    if (filtersReady) {
+      fetchTransactions();
+    }
+  }, [itemsPerPage]);
+
   // Debug useEffect to monitor transactions state
   useEffect(() => {
     console.log('Transactions state changed:', {
@@ -508,6 +524,7 @@ const Transactions = () => {
         foreign_currency: '',
         exchange_value: '',
         amount: '',
+        suggested_code: '',
         transaction_day: '',
         is_paid: 'true',
         have_documents: 'false',
@@ -535,6 +552,7 @@ const Transactions = () => {
       transaction_day: transaction.transaction_day || '',
       is_paid: transaction.is_paid ? 'true' : 'false',
       have_documents: transaction.have_documents ? 'true' : 'false',
+      suggested_code: transaction.suggested_code || '',
     });
     setIsDialogOpen(true);
   };
@@ -570,6 +588,7 @@ const Transactions = () => {
       foreign_currency: '',
       exchange_value: '',
       amount: '',
+      suggested_code: '',
       transaction_day: '',
       is_paid: 'true',
       have_documents: 'false',
@@ -605,6 +624,86 @@ const Transactions = () => {
     setFilterBudgetSearch('');
     setFilterBudgetTypeSearch('');
     setFilterDepartmentSearch('');
+  };
+
+  // Inline edit save handler
+  const handleInlineSave = async (id: number) => {
+    try {
+      // Find original transaction to compare changes
+      const original = transactions.find(t => t.id === id);
+      if (!original) {
+        toast({ title: 'Lỗi', description: 'Giao dịch không tồn tại', variant: 'destructive' });
+        return;
+      }
+
+      const payload: any = {};
+
+      // Helper to compare and set changed fields
+      const addIfChanged = (key: string) => {
+        const edited = (rowEdits as any)[key];
+        if (edited === undefined) return; // user didn't touch this field
+
+        const orig = (original as any)[key];
+
+        // numeric comparison for foreign_currency
+        if (key === 'foreign_currency') {
+          const editedNum = edited === '' || edited === null ? null : Number(edited);
+          const origNum = orig === '' || orig === null || orig === undefined ? null : Number(orig);
+          if ((editedNum === null && origNum !== null) || (editedNum !== null && editedNum !== origNum)) {
+            payload[key] = editedNum;
+          }
+          return;
+        }
+
+        // id fields: cash_flow_id, budget_id, currency_id
+        if (key === 'cash_flow_id' || key === 'budget_id' || key === 'currency_id') {
+          const editedNum = edited === '' || edited === null ? null : Number(edited);
+          const origNum = orig === '' || orig === null || orig === undefined ? null : Number(orig);
+          if ((editedNum === null && origNum !== null) || (editedNum !== null && editedNum !== origNum)) {
+            payload[key] = editedNum;
+          }
+          return;
+        }
+
+        // boolean fields
+        if (key === 'is_paid' || key === 'have_documents') {
+          const editedBool = edited === 'true' || edited === true;
+          const origBool = orig === 'true' || orig === true || orig === 1 || orig === '1';
+          if (editedBool !== Boolean(origBool)) {
+            payload[key] = editedBool;
+          }
+          return;
+        }
+
+        // string/date/text comparison
+        if (String(edited) !== String(orig)) {
+          payload[key] = edited;
+        }
+      };
+
+      // Fields to check
+      ['suggested_code', 'description', 'partner_info', 'transaction_day', 'foreign_currency', 'cash_flow_id', 'budget_id', 'currency_id', 'is_paid', 'have_documents'].forEach(addIfChanged);
+
+      if (Object.keys(payload).length === 0) {
+        toast({ title: 'Không có thay đổi', description: 'Không có trường nào được chỉnh sửa' });
+        setEditingRowId(null);
+        setRowEdits({});
+        return;
+      }
+
+      // Call update API
+      const response = await TransactionService.update(id, payload);
+      if (response.success) {
+        toast({ title: 'Thành công', description: 'Cập nhật giao dịch thành công' });
+        setEditingRowId(null);
+        setRowEdits({});
+        fetchTransactions();
+      } else {
+        toast({ title: 'Lỗi', description: response.message || 'Không thể cập nhật', variant: 'destructive' });
+      }
+    } catch (error) {
+      toast({ title: 'Lỗi', description: error instanceof Error ? error.message : 'Không thể cập nhật', variant: 'destructive' });
+    }
   };
 
   // Sorting functions
@@ -648,6 +747,10 @@ const Transactions = () => {
         case 'partner_info':
           aValue = a.partner_info?.toLowerCase() || '';
           bValue = b.partner_info?.toLowerCase() || '';
+          break;
+        case 'suggested_code':
+          aValue = a.suggested_code?.toLowerCase() || '';
+          bValue = b.suggested_code?.toLowerCase() || '';
           break;
         case 'cash_flow_type':
           aValue = a.CashFlow?.CashFlowType?.name?.toLowerCase() || '';
@@ -1154,7 +1257,7 @@ const Transactions = () => {
               Thêm giao dịch
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[500px]">
+          <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
             <form onSubmit={handleSubmit}>
               <DialogHeader>
                 <DialogTitle>
@@ -1241,6 +1344,15 @@ const Transactions = () => {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="suggested_code">Mã đề xuất</Label>
+                  <Input
+                    id="suggested_code"
+                    value={formData.suggested_code}
+                    onChange={(e) => setFormData({ ...formData, suggested_code: e.target.value })}
+                    placeholder="Mã đề xuất"
+                  />
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="partner_info">Đối tác</Label>
@@ -1523,6 +1635,15 @@ const Transactions = () => {
                 <TableRow>
                   <TableHead
                     className="cursor-pointer select-none"
+                    onClick={() => handleSort('suggested_code')}
+                  >
+                    <div className="flex items-center gap-2">
+                      Mã đề xuất
+                      {getSortIcon('suggested_code')}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    className="cursor-pointer select-none"
                     onClick={() => handleSort('description')}
                   >
                     <div className="flex items-center gap-2">
@@ -1604,84 +1725,170 @@ const Transactions = () => {
                   sortTransactions(transactions).map((transaction) => {
                     const currency = transaction.Currency;
                     const isVND = currency?.code === 'VND';
+                    const isEditing = editingRowId === transaction.id;
                     return (
                       <TableRow key={transaction.id}>
                         <TableCell className="max-w-xs">
-                          <div className="truncate">{transaction.description}</div>
+                          <div className="truncate">{transaction.suggested_code}</div>
                         </TableCell>
-                        <TableCell>
-                          <div>
-                            <div className="font-medium">{transaction.CashFlow?.name || 'N/A'}</div>
-                            <div className="text-sm text-muted-foreground">
-                              {transaction.CashFlow?.Department?.name}
-                            </div>
-                          </div>
+                        <TableCell className="max-w-xs" onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits({ description: transaction.description, foreign_currency: transaction.foreign_currency, partner_info: transaction.partner_info, transaction_day: transaction.transaction_day }); }}>
+                          {isEditing ? (
+                            <Input value={String(rowEdits.description || '')} onChange={e => setRowEdits(prev => ({ ...prev, description: e.target.value }))} />
+                          ) : (
+                            <div className="truncate">{transaction.description}</div>
+                          )}
                         </TableCell>
-                        <TableCell>
-                          <div>
-                            <div className="font-medium">{transaction.Budget?.name || 'N/A'}</div>
-                            <div className="text-sm text-muted-foreground">
-                              {transaction.Budget?.BudgetType?.name}
+                        <TableCell onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits({ ...transaction }); }}>
+                          {isEditing ? (
+                            <Select value={rowEdits.cash_flow_id !== undefined ? String(rowEdits.cash_flow_id) : ''} onValueChange={(v) => setRowEdits(prev => ({ ...prev, cash_flow_id: v ? Number(v) : undefined }))}>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Chọn dòng tiền" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {cashFlows.map(cf => (
+                                  <SelectItem key={cf.id} value={cf.id.toString()}>{cf.name} ({cf.code})</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <div>
+                              <div className="font-medium">{transaction.CashFlow?.name || 'N/A'}</div>
+                              <div className="text-sm text-muted-foreground">
+                                {transaction.CashFlow?.Department?.name}
+                              </div>
                             </div>
-                          </div>
+                          )}
+                        </TableCell>
+                        <TableCell onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits(prev => ({ ...prev, budget_id: transaction.budget_id ?? undefined })); }}>
+                          {isEditing ? (
+                            <Select value={rowEdits.budget_id !== undefined ? String(rowEdits.budget_id) : ''} onValueChange={(v) => setRowEdits(prev => ({ ...prev, budget_id: v ? Number(v) : undefined }))}>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Chọn ngân sách" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {budgets.map(b => (
+                                  <SelectItem key={b.id} value={b.id.toString()}>{b.name} ({b.code})</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <div>
+                              <div className="font-medium">{transaction.Budget?.name || 'N/A'}</div>
+                              <div className="text-sm text-muted-foreground">
+                                {transaction.Budget?.BudgetType?.name}
+                              </div>
+                            </div>
+                          )}
                         </TableCell>
 
-                        <TableCell>
-                          {transaction.partner_info || '-'}
+                        <TableCell onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits(prev => ({ ...prev, partner_info: transaction.partner_info || '' })); }}>
+                          {isEditing ? (
+                            <Input value={String(rowEdits.partner_info || '')} onChange={e => setRowEdits(prev => ({ ...prev, partner_info: e.target.value }))} />
+                          ) : (
+                            transaction.partner_info || '-'
+                          )}
                         </TableCell>
-                        <TableCell>
-                          <div className={`font-medium ${getAmountColor(transaction.amount)}`}>
-                            {formatCurrency(transaction.foreign_currency)}
-
-                          </div>
+                        <TableCell onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits(prev => ({ ...prev, foreign_currency: transaction.foreign_currency || '' })); }}>
+                          {isEditing ? (
+                            <Input value={String(rowEdits.foreign_currency || '')} onChange={e => setRowEdits(prev => ({ ...prev, foreign_currency: e.target.value }))} inputMode="numeric" />
+                          ) : (
+                            <div className={`font-medium ${getAmountColor(transaction.amount)}`}>
+                              {formatCurrency(transaction.foreign_currency)}
+                            </div>
+                          )}
                         </TableCell>
-                        <TableCell>
-                          {currency ? `${currency.name} (${currency.code})` : 'N/A'}
+                        <TableCell onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits(prev => ({ ...prev, currency_id: transaction.currency_id ?? undefined })); }}>
+                          {isEditing ? (
+                            <Select value={rowEdits.currency_id !== undefined ? String(rowEdits.currency_id) : ''} onValueChange={(v) => setRowEdits(prev => ({ ...prev, currency_id: v ? Number(v) : undefined }))}>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Chọn loại tiền" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {currencies.map(c => (
+                                  <SelectItem key={c.id} value={c.id.toString()}>{c.name} ({c.code})</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            currency ? `${currency.name} (${currency.code})` : 'N/A'
+                          )}
                         </TableCell>
                         <TableCell>
                           <div className={`font-medium ${getAmountColor(transaction.amount)}`}>
                             {formatCurrency(transaction.amount)}
-
                           </div>
                         </TableCell>
-                        <TableCell>
-                          {transaction.is_paid ? 'Đã chi' : 'Chưa chi'}
+                        <TableCell onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits(prev => ({ ...prev, is_paid: transaction.is_paid ?? false })); }}>
+                          {isEditing ? (
+                            <Select value={rowEdits.is_paid ? 'true' : 'false'} onValueChange={(v) => setRowEdits(prev => ({ ...prev, is_paid: v === 'true' }))}>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="true">Đã chi</SelectItem>
+                                <SelectItem value="false">Chưa chi</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            transaction.is_paid ? 'Đã chi' : 'Chưa chi'
+                          )}
                         </TableCell>
-                        <TableCell>
-                          {transaction.have_documents ? 'Đủ chứng từ' : 'Thiếu chứng từ'}
+                        <TableCell onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits(prev => ({ ...prev, have_documents: transaction.have_documents ?? false })); }}>
+                          {isEditing ? (
+                            <Select value={rowEdits.have_documents ? 'true' : 'false'} onValueChange={(v) => setRowEdits(prev => ({ ...prev, have_documents: v === 'true' }))}>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="true">Đủ chứng từ</SelectItem>
+                                <SelectItem value="false">Thiếu chứng từ</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            transaction.have_documents ? 'Đủ chứng từ' : 'Thiếu chứng từ'
+                          )}
                         </TableCell>
                         <TableCell>
                           {new Date(transaction.transaction_day).toLocaleDateString('vi-VN')}
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex flex-col items-end gap-2">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => {
-                                setViewingTransaction(transaction);
-                                setIsViewDialogOpen(true);
-                              }}
-                              aria-label="Xem chi tiết"
-                            >
-                              <Eye className="h-5 w-5" />
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="icon"
-                              onClick={() => handleEdit(transaction)}
-                              aria-label="Sửa"
-                            >
-                              <Edit className="h-5 w-5" />
-                            </Button>
-                            <Button
-                              variant="destructive"
-                              size="icon"
-                              onClick={() => handleDelete(transaction.id)}
-                              aria-label="Xóa"
-                            >
-                              <Trash2 className="h-5 w-5" />
-                            </Button>
+                            {isEditing ? (
+                              <div className="flex items-center gap-2">
+                                <Button size="sm" onClick={() => handleInlineSave(transaction.id)}>Lưu</Button>
+                                <Button size="sm" variant="ghost" onClick={() => { setEditingRowId(null); setRowEdits({}); }}>Hủy</Button>
+                              </div>
+                            ) : (
+                              <>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => {
+                                    setViewingTransaction(transaction);
+                                    setIsViewDialogOpen(true);
+                                  }}
+                                  aria-label="Xem chi tiết"
+                                >
+                                  <Eye className="h-5 w-5" />
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="icon"
+                                  onClick={() => handleEdit(transaction)}
+                                  aria-label="Sửa"
+                                >
+                                  <Edit className="h-5 w-5" />
+                                </Button>
+                                <Button
+                                  variant="destructive"
+                                  size="icon"
+                                  onClick={() => handleDelete(transaction.id)}
+                                  aria-label="Xóa"
+                                >
+                                  <Trash2 className="h-5 w-5" />
+                                </Button>
+                              </>
+                            )}
                           </div>
                         </TableCell>
                         {/* Modal xem chi tiết giao dịch */}
@@ -1743,7 +1950,7 @@ const Transactions = () => {
             </Table>
           )}
 
-          {totalPages > 1 && (
+          {itemsPerPage > 0 && totalPages > 1 && (
             <>
               {/* Divider */}
               <div className="border-t border-border/50 mt-6"></div>
@@ -1784,8 +1991,40 @@ const Transactions = () => {
 
                 {/* Pagination Info */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
-                  <div className="text-sm text-muted-foreground">
-                    Hiển thị <span className="font-medium text-foreground">{transactions.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> giao dịch
+                  <div className="flex items-center gap-4">
+                    <div className="text-sm text-muted-foreground">
+                      Hiển thị <span className="font-medium text-foreground">{transactions.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> giao dịch
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {/* <span className="text-sm text-muted-foreground">Số dòng / trang:</span> */}
+                      {/* <Select value={itemsPerPage === 0 ? 'all' : itemsPerPage.toString()} onValueChange={(value) => {
+                        const v = value === 'all' ? 0 : parseInt(value);
+                        setItemsPerPage(v);
+                      }}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="10">10</SelectItem>
+                          <SelectItem value="20">20</SelectItem>
+                          <SelectItem value="50">50</SelectItem>
+                          <SelectItem value="100">100</SelectItem>
+                          <SelectItem value="all">Tất cả</SelectItem>
+                        </SelectContent>
+                      </Select> */}
+                      <Input
+                        className="w-20"
+                        value={itemsPerPage === 0 ? '' : String(itemsPerPage)}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9]/g, '');
+                          const v = raw === '' ? 0 : parseInt(raw, 10);
+                          // allow empty to represent 'all' only via the Select; here empty sets 0
+                          setItemsPerPage(isNaN(v) ? 0 : v);
+                        }}
+                        placeholder="Tuỳ chỉnh"
+                        inputMode="numeric"
+                      />
+                    </div>
                   </div>
                   <div className="text-sm text-muted-foreground">
                     Trang <span className="font-medium text-foreground">{page}</span> / <span className="font-medium text-foreground">{totalPages}</span>

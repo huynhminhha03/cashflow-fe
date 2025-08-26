@@ -81,7 +81,8 @@ const Dashboard = () => {
   }, []);
   // Phân trang cho transactionTrends
   const [trendPage, setTrendPage] = useState(1);
-  const trendPageSize = 10;
+  const [trendItemsPerPage, setTrendItemsPerPage] = useState(10);
+  const trendPageSize = trendItemsPerPage;
   const { t } = useTranslation();
   const { toast } = useToast();
 
@@ -105,19 +106,22 @@ const Dashboard = () => {
   // Phân trang cho các bảng từng tab
   // Cashflow tab
   const [cfStatsPage, setCfStatsPage] = useState(1);
-  const cfStatsPageSize = 10;
+  const [cfStatsItemsPerPage, setCfStatsItemsPerPage] = useState(10);
+  const cfStatsPageSize = cfStatsItemsPerPage;
   const totalCfStatsPages = Math.ceil(cashFlowStats.length / cfStatsPageSize);
   const pagedCfStats = cashFlowStats.slice((cfStatsPage - 1) * cfStatsPageSize, cfStatsPage * cfStatsPageSize);
 
   // Departments tab
   const [deptPage, setDeptPage] = useState(1);
-  const deptPageSize = 10;
+  const [deptItemsPerPage, setDeptItemsPerPage] = useState(10);
+  const deptPageSize = deptItemsPerPage;
   const totalDeptPages = Math.ceil(topDepartments.length / deptPageSize);
   const pagedDepartments = topDepartments.slice((deptPage - 1) * deptPageSize, deptPage * deptPageSize);
 
   // Budget tab
   const [budgetPage, setBudgetPage] = useState(1);
-  const budgetPageSize = 10;
+  const [budgetItemsPerPage, setBudgetItemsPerPage] = useState(10);
+  const budgetPageSize = budgetItemsPerPage;
   const totalBudgetPages = Math.ceil(budgetUtilization.length / budgetPageSize);
   const pagedBudget = budgetUtilization.slice((budgetPage - 1) * budgetPageSize, budgetPage * budgetPageSize);
 
@@ -563,6 +567,34 @@ const Dashboard = () => {
           <h1 className="text-3xl font-bold tracking-tight mb-1">{t('dashboard.title')}</h1>
           <p className="text-muted-foreground text-base">{t('dashboard.subtitle')}</p>
         </div>
+        <div className="mt-2 md:mt-0">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col text-sm">
+              <span className="text-xs text-muted-foreground">Từ ngày</span>
+              <Input type="date" value={overviewFilter.start_date || ''} onChange={e => {
+                const start = e.target.value;
+                setOverviewFilter(prev => ({ ...prev, start_date: start }));
+                setTrendFilter(prev => ({ ...prev, start_date: start }));
+                setCashFLStatsFilter(prev => ({ ...prev, start_date: start }));
+                setTopDepartmentsFilter(prev => ({ ...prev, start_date: start }));
+                setBudgetUtilizationFilter(prev => ({ ...prev, start_date: start }));
+                setTranStatsByCLFilter(prev => ({ ...prev, start_date: start }));
+              }} />
+            </label>
+            <label className="flex flex-col text-sm">
+              <span className="text-xs text-muted-foreground">Đến ngày</span>
+              <Input type="date" value={overviewFilter.end_date || ''} onChange={e => {
+                const end = e.target.value;
+                setOverviewFilter(prev => ({ ...prev, end_date: end }));
+                setTrendFilter(prev => ({ ...prev, end_date: end }));
+                setCashFLStatsFilter(prev => ({ ...prev, end_date: end }));
+                setTopDepartmentsFilter(prev => ({ ...prev, end_date: end }));
+                setBudgetUtilizationFilter(prev => ({ ...prev, end_date: end }));
+                setTranStatsByCLFilter(prev => ({ ...prev, end_date: end }));
+              }} />
+            </label>
+          </div>
+        </div>
       </div>
       {/* Stats Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
@@ -741,36 +773,54 @@ const Dashboard = () => {
                       </Table>
                       {/* Pagination */}
                       {totalTrendPages > 1 && (
-                        <div className="flex justify-center items-center gap-2 mt-3">
-                          <button
-                            className="px-2 py-1 border rounded disabled:opacity-50"
-                            onClick={() => setTrendPage(p => Math.max(1, p - 1))}
-                            disabled={trendPage === 1}
-                          >
-                            &lt;
-                          </button>
-                          <input
-                            type="number"
-                            min={1}
-                            max={totalTrendPages}
-                            className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
-                            value={trendPage}
-                            onChange={e => {
-                              let val = Number(e.target.value);
-                              if (isNaN(val)) val = 1;
-                              if (val < 1) val = 1;
-                              if (val > totalTrendPages) val = totalTrendPages;
-                              setTrendPage(val);
-                            }}
-                          />
-                          <span className="text-sm">/ {totalTrendPages}</span>
-                          <button
-                            className="px-2 py-1 border rounded disabled:opacity-50"
-                            onClick={() => setTrendPage(p => Math.min(totalTrendPages, p + 1))}
-                            disabled={trendPage === totalTrendPages}
-                          >
-                            &gt;
-                          </button>
+                        <div className="flex flex-col items-center gap-2 mt-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm text-muted-foreground">Số giao dịch hiển thị:</span>
+                            {/* <Select value={String(trendItemsPerPage)} onValueChange={(v) => setTrendItemsPerPage(parseInt(v))}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="10">10</SelectItem>
+                                <SelectItem value="20">20</SelectItem>
+                                <SelectItem value="50">50</SelectItem>
+                                <SelectItem value="100">100</SelectItem>
+                              </SelectContent>
+                            </Select> */}
+                            <Input className="w-20" value={String(trendItemsPerPage)} onChange={e => {
+                              const raw = e.target.value.replace(/[^0-9]/g, '');
+                              setTrendItemsPerPage(raw === '' ? 1 : parseInt(raw));
+                            }} inputMode="numeric" />
+                          </div>
+                          <div className="flex justify-center items-center gap-2">
+                            <button
+                              className="px-2 py-1 border rounded disabled:opacity-50"
+                              onClick={() => setTrendPage(p => Math.max(1, p - 1))}
+                              disabled={trendPage === 1}
+                            >
+                              &lt;
+                            </button>
+                            <input
+                              type="number"
+                              min={1}
+                              max={totalTrendPages}
+                              className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
+                              value={trendPage}
+                              onChange={e => {
+                                let val = Number(e.target.value);
+                                if (isNaN(val)) val = 1;
+                                if (val < 1) val = 1;
+                                if (val > totalTrendPages) val = totalTrendPages;
+                                setTrendPage(val);
+                              }}
+                            />
+                            <span className="text-sm">/ {totalTrendPages}</span>
+                            <button
+                              className="px-2 py-1 border rounded disabled:opacity-50"
+                              onClick={() => setTrendPage(p => Math.min(totalTrendPages, p + 1))}
+                              disabled={trendPage === totalTrendPages}
+                            >
+                              &gt;
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -846,36 +896,51 @@ const Dashboard = () => {
                         </TableBody>
                       </Table>
                       {totalCfStatsPages > 1 && (
-                        <div className="flex justify-center items-center gap-2 mt-3">
-                          <button
-                            className="px-2 py-1 border rounded disabled:opacity-50"
-                            onClick={() => setCfStatsPage(p => Math.max(1, p - 1))}
-                            disabled={cfStatsPage === 1}
-                          >
-                            &lt;
-                          </button>
-                          <input
-                            type="number"
-                            min={1}
-                            max={totalCfStatsPages}
-                            className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
-                            value={cfStatsPage}
-                            onChange={e => {
-                              let val = Number(e.target.value);
-                              if (isNaN(val)) val = 1;
-                              if (val < 1) val = 1;
-                              if (val > totalCfStatsPages) val = totalCfStatsPages;
-                              setCfStatsPage(val);
-                            }}
-                          />
-                          <span className="text-sm">/ {totalCfStatsPages}</span>
-                          <button
-                            className="px-2 py-1 border rounded disabled:opacity-50"
-                            onClick={() => setCfStatsPage(p => Math.min(totalCfStatsPages, p + 1))}
-                            disabled={cfStatsPage === totalCfStatsPages}
-                          >
-                            &gt;
-                          </button>
+                        <div className="flex flex-col items-center gap-2 mt-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm text-muted-foreground">Số giao dịch hiển thị:</span>
+                            {/* <Select value={String(cfStatsItemsPerPage)} onValueChange={(v) => setCfStatsItemsPerPage(parseInt(v))}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="10">10</SelectItem>
+                                <SelectItem value="20">20</SelectItem>
+                                <SelectItem value="50">50</SelectItem>
+                                <SelectItem value="100">100</SelectItem>
+                              </SelectContent>
+                            </Select> */}
+                            <Input className="w-20" value={String(cfStatsItemsPerPage)} onChange={e => { const raw = e.target.value.replace(/[^0-9]/g, ''); setCfStatsItemsPerPage(raw === '' ? 1 : parseInt(raw)); }} inputMode="numeric" />
+                          </div>
+                          <div className="flex justify-center items-center gap-2">
+                            <button
+                              className="px-2 py-1 border rounded disabled:opacity-50"
+                              onClick={() => setCfStatsPage(p => Math.max(1, p - 1))}
+                              disabled={cfStatsPage === 1}
+                            >
+                              &lt;
+                            </button>
+                            <input
+                              type="number"
+                              min={1}
+                              max={totalCfStatsPages}
+                              className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
+                              value={cfStatsPage}
+                              onChange={e => {
+                                let val = Number(e.target.value);
+                                if (isNaN(val)) val = 1;
+                                if (val < 1) val = 1;
+                                if (val > totalCfStatsPages) val = totalCfStatsPages;
+                                setCfStatsPage(val);
+                              }}
+                            />
+                            <span className="text-sm">/ {totalCfStatsPages}</span>
+                            <button
+                              className="px-2 py-1 border rounded disabled:opacity-50"
+                              onClick={() => setCfStatsPage(p => Math.min(totalCfStatsPages, p + 1))}
+                              disabled={cfStatsPage === totalCfStatsPages}
+                            >
+                              &gt;
+                            </button>
+                          </div>
                         </div>
                       )}
                     </>
@@ -931,36 +996,51 @@ const Dashboard = () => {
                         </TableBody>
                       </Table>
                       {totalDeptPages > 1 && (
-                        <div className="flex justify-center items-center gap-2 mt-3">
-                          <button
-                            className="px-2 py-1 border rounded disabled:opacity-50"
-                            onClick={() => setDeptPage(p => Math.max(1, p - 1))}
-                            disabled={deptPage === 1}
-                          >
-                            &lt;
-                          </button>
-                          <input
-                            type="number"
-                            min={1}
-                            max={totalDeptPages}
-                            className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
-                            value={deptPage}
-                            onChange={e => {
-                              let val = Number(e.target.value);
-                              if (isNaN(val)) val = 1;
-                              if (val < 1) val = 1;
-                              if (val > totalDeptPages) val = totalDeptPages;
-                              setDeptPage(val);
-                            }}
-                          />
-                          <span className="text-sm">/ {totalDeptPages}</span>
-                          <button
-                            className="px-2 py-1 border rounded disabled:opacity-50"
-                            onClick={() => setDeptPage(p => Math.min(totalDeptPages, p + 1))}
-                            disabled={deptPage === totalDeptPages}
-                          >
-                            &gt;
-                          </button>
+                        <div className="flex flex-col items-center gap-2 mt-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm text-muted-foreground">Số giao dịch hiển thị:</span>
+                            {/* <Select value={String(deptItemsPerPage)} onValueChange={(v) => setDeptItemsPerPage(parseInt(v))}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="10">10</SelectItem>
+                                <SelectItem value="20">20</SelectItem>
+                                <SelectItem value="50">50</SelectItem>
+                                <SelectItem value="100">100</SelectItem>
+                              </SelectContent>
+                            </Select> */}
+                            <Input className="w-20" value={String(deptItemsPerPage)} onChange={e => { const raw = e.target.value.replace(/[^0-9]/g, ''); setDeptItemsPerPage(raw === '' ? 1 : parseInt(raw)); }} inputMode="numeric" />
+                          </div>
+                          <div className="flex justify-center items-center gap-2">
+                            <button
+                              className="px-2 py-1 border rounded disabled:opacity-50"
+                              onClick={() => setDeptPage(p => Math.max(1, p - 1))}
+                              disabled={deptPage === 1}
+                            >
+                              &lt;
+                            </button>
+                            <input
+                              type="number"
+                              min={1}
+                              max={totalDeptPages}
+                              className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
+                              value={deptPage}
+                              onChange={e => {
+                                let val = Number(e.target.value);
+                                if (isNaN(val)) val = 1;
+                                if (val < 1) val = 1;
+                                if (val > totalDeptPages) val = totalDeptPages;
+                                setDeptPage(val);
+                              }}
+                            />
+                            <span className="text-sm">/ {totalDeptPages}</span>
+                            <button
+                              className="px-2 py-1 border rounded disabled:opacity-50"
+                              onClick={() => setDeptPage(p => Math.min(totalDeptPages, p + 1))}
+                              disabled={deptPage === totalDeptPages}
+                            >
+                              &gt;
+                            </button>
+                          </div>
                         </div>
                       )}
                     </>
@@ -1026,36 +1106,51 @@ const Dashboard = () => {
                         </TableBody>
                       </Table>
                       {totalBudgetPages > 1 && (
-                        <div className="flex justify-center items-center gap-2 mt-3">
-                          <button
-                            className="px-2 py-1 border rounded disabled:opacity-50"
-                            onClick={() => setBudgetPage(p => Math.max(1, p - 1))}
-                            disabled={budgetPage === 1}
-                          >
-                            &lt;
-                          </button>
-                          <input
-                            type="number"
-                            min={1}
-                            max={totalBudgetPages}
-                            className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
-                            value={budgetPage}
-                            onChange={e => {
-                              let val = Number(e.target.value);
-                              if (isNaN(val)) val = 1;
-                              if (val < 1) val = 1;
-                              if (val > totalBudgetPages) val = totalBudgetPages;
-                              setBudgetPage(val);
-                            }}
-                          />
-                          <span className="text-sm">/ {totalBudgetPages}</span>
-                          <button
-                            className="px-2 py-1 border rounded disabled:opacity-50"
-                            onClick={() => setBudgetPage(p => Math.min(totalBudgetPages, p + 1))}
-                            disabled={budgetPage === totalBudgetPages}
-                          >
-                            &gt;
-                          </button>
+                        <div className="flex flex-col items-center gap-2 mt-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm text-muted-foreground">Số giao dịch hiển thi:</span>
+                            {/* <Select value={String(budgetItemsPerPage)} onValueChange={(v) => setBudgetItemsPerPage(parseInt(v))}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="10">10</SelectItem>
+                                <SelectItem value="20">20</SelectItem>
+                                <SelectItem value="50">50</SelectItem>
+                                <SelectItem value="100">100</SelectItem>
+                              </SelectContent>
+                            </Select> */}
+                            <Input className="w-20" value={String(budgetItemsPerPage)} onChange={e => { const raw = e.target.value.replace(/[^0-9]/g, ''); setBudgetItemsPerPage(raw === '' ? 1 : parseInt(raw)); }} inputMode="numeric" />
+                          </div>
+                          <div className="flex justify-center items-center gap-2">
+                            <button
+                              className="px-2 py-1 border rounded disabled:opacity-50"
+                              onClick={() => setBudgetPage(p => Math.max(1, p - 1))}
+                              disabled={budgetPage === 1}
+                            >
+                              &lt;
+                            </button>
+                            <input
+                              type="number"
+                              min={1}
+                              max={totalBudgetPages}
+                              className="px-2 py-1 border rounded text-sm w-16 text-center bg-white"
+                              value={budgetPage}
+                              onChange={e => {
+                                let val = Number(e.target.value);
+                                if (isNaN(val)) val = 1;
+                                if (val < 1) val = 1;
+                                if (val > totalBudgetPages) val = totalBudgetPages;
+                                setBudgetPage(val);
+                              }}
+                            />
+                            <span className="text-sm">/ {totalBudgetPages}</span>
+                            <button
+                              className="px-2 py-1 border rounded disabled:opacity-50"
+                              onClick={() => setBudgetPage(p => Math.min(totalBudgetPages, p + 1))}
+                              disabled={budgetPage === totalBudgetPages}
+                            >
+                              &gt;
+                            </button>
+                          </div>
                         </div>
                       )}
                     </>
@@ -1073,7 +1168,7 @@ const Dashboard = () => {
                 <Filter fields={tranStatsByCLFields} values={tranStatsByCLFilter} onChange={handleFilterChange(setTranStatsByCLFilter)} />
               </div>
               <Card className="border border-border/60 mt-2">
-                <CardContent className="p-4 max-h-96 overflow-y-auto">
+                <CardContent className="p-4 overflow-y-auto">
                   {loadingStatsByCL ? (
                     <div className="flex items-center space-x-2"><Loader2 className="h-5 w-5 animate-spin" /><span>{t('common.loading')}</span></div>
                   ) : transactionStatsByCL.length === 0 ? (
