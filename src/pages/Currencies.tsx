@@ -257,11 +257,12 @@ const Currencies: React.FC = () => {
                 <Label htmlFor="exchange_value">Tỷ giá *</Label>
                 <Input
                   id="exchange_value"
+                  type="number"
+                  step="any"
                   value={formData.exchange_value}
-                  onChange={(e) => setFormData({ ...formData, exchange_value: e.target.value.toUpperCase() })}
+                  onChange={(e) => setFormData({ ...formData, exchange_value: e.target.value })}
                   placeholder="Ví dụ: 1.00"
                   required
-                  maxLength={3}
                 />
               </div>
               <div>
