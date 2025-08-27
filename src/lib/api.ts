@@ -141,10 +141,12 @@ export interface CashFlowType {
   parentId?: number;
   position?: number;
   Parent?: CashFlowType;
+  cash_flow_type_target: string;
   children?: CashFlowType[];
   createdAt: string;
   updatedAt: string;
   CashFlows?: CashFlow[];
+
 }
 
 export interface CashFlow {

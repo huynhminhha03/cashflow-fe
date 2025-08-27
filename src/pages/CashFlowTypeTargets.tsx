@@ -53,13 +53,13 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination';
-import { 
-  CashFlowTypeTargetService, 
-  CashFlowTypeService, 
-  PeriodService, 
-  type CashFlowTypeTarget, 
-  type CashFlowType, 
-  type Period 
+import {
+  CashFlowTypeTargetService,
+  CashFlowTypeService,
+  PeriodService,
+  type CashFlowTypeTarget,
+  type CashFlowType,
+  type Period
 } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
@@ -172,7 +172,7 @@ const CashFlowTypeTargets = () => {
 
   // Debounce search effect - chỉ gọi khi search thay đổi
   useEffect(() => {
-    
+
 
     const timer = setTimeout(() => {
       setPage(page); // Reset to first page when searching
@@ -239,22 +239,22 @@ const CashFlowTypeTargets = () => {
 
   const handleEdit = (target: CashFlowTypeTarget) => {
     setEditingTarget(target);
-    
+
     // Phân tích target_amount để xác định loại thu/chi
     const targetValue = parseFloat(target.target_amount);
     setMoneyType(targetValue >= 0 ? 'revenue' : 'expense');
-    
+
     setFormData({
       cash_flow_type_id: target.cash_flow_type_id.toString(),
       period_id: target.period_id.toString(),
       target_amount: Math.abs(targetValue).toString(), // Lưu giá trị tuyệt đối
     });
-    
+
     // Format lại số tiền hiển thị
     setTargetAmountDisplay(
       Math.abs(targetValue).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
     );
-    
+
     setIsDialogOpen(true);
   };
 
@@ -438,6 +438,23 @@ const CashFlowTypeTargets = () => {
               </DialogHeader>
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
+                  <Label>Loại tiền</Label>
+                  <RadioGroup
+                    value={moneyType}
+                    onValueChange={(value: 'revenue' | 'expense') => setMoneyType(value)}
+                    className="flex space-x-6"
+                  >
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="revenue" id="revenue" />
+                      <Label htmlFor="revenue" className="text-green-600 font-medium">Thu (+)</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="expense" id="expense" />
+                      <Label htmlFor="expense" className="text-red-600 font-medium">Chi (-)</Label>
+                    </div>
+                  </RadioGroup>
+                </div>
+                <div className="grid gap-2">
                   <Label htmlFor="cash_flow_type_id">Loại dòng tiền</Label>
                   <Select value={formData.cash_flow_type_id} onValueChange={(value) => setFormData({ ...formData, cash_flow_type_id: value })}>
                     <SelectTrigger>
@@ -454,11 +471,13 @@ const CashFlowTypeTargets = () => {
                           className="h-8"
                         />
                       </div>
-                      {filterCashFlowTypes(cashFlowTypes, cashFlowTypeSearch).map((type) => (
-                        <SelectItem key={type.id} value={type.id.toString()}>
-                          {type.name} ({type.code})
-                        </SelectItem>
-                      ))}
+                      {filterCashFlowTypes(cashFlowTypes, cashFlowTypeSearch)
+                        .filter(type => type.cash_flow_type_target === moneyType || String(type.id) === formData.cash_flow_type_id)
+                        .map((type) => (
+                          <SelectItem key={type.id} value={type.id.toString()}>
+                            {type.name} ({type.code})
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -489,25 +508,6 @@ const CashFlowTypeTargets = () => {
                     </SelectContent>
                   </Select>
                 </div>
-                
-                <div className="grid gap-2">
-                  <Label>Loại tiền</Label>
-                  <RadioGroup 
-                    value={moneyType} 
-                    onValueChange={(value: 'revenue' | 'expense') => setMoneyType(value)}
-                    className="flex space-x-6"
-                  >
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="revenue" id="revenue" />
-                      <Label htmlFor="revenue" className="text-green-600 font-medium">Thu (+)</Label>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="expense" id="expense" />
-                      <Label htmlFor="expense" className="text-red-600 font-medium">Chi (-)</Label>
-                    </div>
-                  </RadioGroup>
-                </div>
-                
                 <div className="grid gap-2">
                   <Label htmlFor="target_amount">Số tiền mục tiêu</Label>
                   <div className="relative">

@@ -45,6 +45,7 @@ import { Check, ChevronsUpDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
   Pagination,
   PaginationContent,
@@ -137,7 +138,7 @@ const Transactions = () => {
     budget_id: { label: 'Ngân sách', type: 'select' as const, enabled: true },
     department_id: { label: 'Phòng ban', type: 'select' as const, enabled: true },
     is_revenue: { label: 'Thu chi', type: 'select' as const, enabled: true },
-    is_paid: { label: 'Đã chi', type: 'select' as const, enabled: true },
+    is_paid: { label: 'Đã thực hiện', type: 'select' as const, enabled: true },
     have_documents: { label: 'Chứng từ', type: 'select' as const, enabled: true },
   });
 
@@ -171,6 +172,8 @@ const Transactions = () => {
     is_paid: 'true',
     have_documents: 'false',
   });
+  // Money type for the form: 'revenue' or 'expense'
+  const [moneyType, setMoneyType] = useState<'revenue' | 'expense'>('revenue');
   const [currencySearch, setCurrencySearch] = useState('');
   const [openCashFlowPopover, setOpenCashFlowPopover] = useState(false);
   const [openBudgetPopover, setOpenBudgetPopover] = useState(false);
@@ -280,9 +283,14 @@ const Transactions = () => {
     }
   };
 
-  const fetchCashFlows = async () => {
+  const fetchCashFlows = async (moneyTypeParam?: 'revenue' | 'expense') => {
     try {
-      const response = await CashFlowService.getAll({ limit: 1000 });
+      const params: any = { limit: 1000 };
+      if (moneyTypeParam) {
+        // Use `search` param so backend can filter by revenue/expense if implemented
+        params.search = moneyTypeParam;
+      }
+      const response = await CashFlowService.getAll(params);
       if (response.success) {
         const cashFlowData = response.data.cashFlows || response.data.cashFlow;
         setCashFlows(Array.isArray(cashFlowData) ? cashFlowData : []);
@@ -446,7 +454,8 @@ const Transactions = () => {
   };
 
   useEffect(() => {
-    fetchCashFlows();
+    // initial load and whenever moneyType changes
+    fetchCashFlows(moneyType);
     fetchBudgets();
     fetchBudgetTypes();
     fetchDepartments();
@@ -454,12 +463,26 @@ const Transactions = () => {
     fetchPeriods();
     fetchCashFlowTypes();
   }, []);
+
+  // re-fetch cash flows if user toggles Thu/Chi in the form
+  useEffect(() => {
+    fetchCashFlows(moneyType);
+  }, [moneyType]);
   // Lọc dòng tiền theo loại dòng tiền đã chọn
   const getFilteredCashFlows = () => {
     let filtered = cashFlows;
+    // Filter by selected cash flow type filter if present
     if (filters.cash_flow_type_id && filters.cash_flow_type_id !== 'all') {
       filtered = filtered.filter(cf => cf.cash_flow_type_id && cf.cash_flow_type_id.toString() === filters.cash_flow_type_id);
     }
+    // Additionally filter by moneyType selected in the create/edit form (revenue/expense)
+    if (moneyType) {
+      filtered = filtered.filter(cf => {
+        const target = cf.CashFlowType?.cash_flow_type_target;
+        return target === moneyType;
+      });
+    }
+
     return filterCashFlows(filterCashFlowSearch).filter(cf => filtered.includes(cf));
   };
 
@@ -554,6 +577,14 @@ const Transactions = () => {
       have_documents: transaction.have_documents ? 'true' : 'false',
       suggested_code: transaction.suggested_code || '',
     });
+    // Determine moneyType from CashFlowType target if available
+    const cfTarget = transaction.CashFlow?.CashFlowType?.cash_flow_type_target;
+    if (cfTarget === 'revenue' || cfTarget === 'expense') {
+      setMoneyType(cfTarget);
+    } else {
+      const num = parseFloat(transaction.amount as any);
+      setMoneyType(!isNaN(num) && num >= 0 ? 'revenue' : 'expense');
+    }
     setIsDialogOpen(true);
   };
 
@@ -1052,8 +1083,8 @@ const Transactions = () => {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Tất cả</SelectItem>
-                  <SelectItem value="true">Đã chi</SelectItem>
-                  <SelectItem value="false">Chưa chi</SelectItem>
+                  <SelectItem value="true">Đã thực hiện</SelectItem>
+                  <SelectItem value="false">Chưa thực hiện</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1271,6 +1302,23 @@ const Transactions = () => {
               </DialogHeader>
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
+                  <Label>Loại tiền</Label>
+                  <RadioGroup
+                    value={moneyType}
+                    onValueChange={(value: 'revenue' | 'expense') => setMoneyType(value)}
+                    className="flex space-x-6"
+                  >
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="revenue" id="revenue" />
+                      <Label htmlFor="revenue" className="text-green-600 font-medium">Thu (+)</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="expense" id="expense" />
+                      <Label htmlFor="expense" className="text-red-600 font-medium">Chi (-)</Label>
+                    </div>
+                  </RadioGroup>
+                </div>
+                <div className="grid gap-2">
                   <Label htmlFor="cash_flow_id">Dòng tiền</Label>
                   <Select value={formData.cash_flow_id} onValueChange={(value) => setFormData({ ...formData, cash_flow_id: value })}>
                     <SelectTrigger>
@@ -1287,11 +1335,15 @@ const Transactions = () => {
                           className="h-8"
                         />
                       </div>
-                      {filterCashFlows(cashFlowSearch).map((cashFlow) => (
-                        <SelectItem key={cashFlow.id} value={cashFlow.id.toString()}>
-                          {cashFlow.name} ({cashFlow.code})
-                        </SelectItem>
-                      ))}
+                      {getFilteredCashFlows()
+                        .filter(cf =>
+                          !cashFlowSearch || cf.name.toLowerCase().includes(cashFlowSearch.toLowerCase()) || cf.code.toLowerCase().includes(cashFlowSearch.toLowerCase())
+                        )
+                        .map((cashFlow) => (
+                          <SelectItem key={cashFlow.id} value={cashFlow.id.toString()}>
+                            {cashFlow.name} ({cashFlow.code})
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -1410,14 +1462,14 @@ const Transactions = () => {
                   }
                 })()}
                 <div className="grid gap-2">
-                  <Label htmlFor="is_paid">Đã chi</Label>
+                  <Label htmlFor="is_paid">Đã thực hiện</Label>
                   <Select value={formData.is_paid} onValueChange={(value) => setFormData({ ...formData, is_paid: value })}>
                     <SelectTrigger>
                       <SelectValue placeholder="Trạng thái chi" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="true">Đã chi</SelectItem>
-                      <SelectItem value="false">Chưa chi</SelectItem>
+                      <SelectItem value="true">Đã thực hiện</SelectItem>
+                      <SelectItem value="false">Chưa thực hiện</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1616,7 +1668,7 @@ const Transactions = () => {
             <div className="relative flex-1 max-w-sm">
               <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Tìm kiếm mô tả giao dịch..."
+                placeholder="Tìm kiếm mô tả giao dịch, mã đề xuất..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-8"
@@ -1697,7 +1749,7 @@ const Transactions = () => {
                       {getSortIcon('amount')}
                     </div>
                   </TableHead>
-                  <TableHead>Đã chi</TableHead>
+                  <TableHead>Đã thực hiện</TableHead>
                   <TableHead>Chứng từ</TableHead>
                   <TableHead
                     className="cursor-pointer select-none"
@@ -1825,12 +1877,12 @@ const Transactions = () => {
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="true">Đã chi</SelectItem>
-                                <SelectItem value="false">Chưa chi</SelectItem>
+                                <SelectItem value="true">Đã thực hiện</SelectItem>
+                                <SelectItem value="false">Chưa thực hiện</SelectItem>
                               </SelectContent>
                             </Select>
                           ) : (
-                            transaction.is_paid ? 'Đã chi' : 'Chưa chi'
+                            transaction.is_paid ? 'Đã thực hiện' : 'Chưa thực hiện'
                           )}
                         </TableCell>
                         <TableCell onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits(prev => ({ ...prev, have_documents: transaction.have_documents ?? false })); }}>
@@ -1924,7 +1976,7 @@ const Transactions = () => {
                                   <span className="font-semibold">Tỷ giá:</span> {viewingTransaction.exchange_value || '-'}
                                 </div>
                                 <div>
-                                  <span className="font-semibold">Đã chi:</span> {viewingTransaction.is_paid ? 'Đã chi' : 'Chưa chi'}
+                                  <span className="font-semibold">Đã thực hiện:</span> {viewingTransaction.is_paid ? 'Đã thực hiện' : 'Chưa thực hiện'}
                                 </div>
                                 <div>
                                   <span className="font-semibold">Chứng từ:</span> {viewingTransaction.have_documents ? 'Đủ chứng từ' : 'Thiếu chứng từ'}

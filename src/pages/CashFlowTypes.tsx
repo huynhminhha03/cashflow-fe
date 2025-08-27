@@ -68,7 +68,8 @@ const CashFlowTypes = () => {
     name: '',
     code: '',
     parentId: 'root',
-    position: ''
+    position: '',
+    cash_flow_type_target: '',
   });
   const { toast } = useToast();
 
@@ -176,6 +177,7 @@ const CashFlowTypes = () => {
         name: '',
         code: '',
         parentId: 'root',
+        cash_flow_type_target: '',
         position: ''
       });
       fetchCashFlowTypes();
@@ -194,6 +196,7 @@ const CashFlowTypes = () => {
       name: cashFlowType.name,
       code: cashFlowType.code,
       parentId: cashFlowType.parentId?.toString() || 'root',
+      cash_flow_type_target: cashFlowType.cash_flow_type_target || '',
       position: cashFlowType.position ? cashFlowType.position.toString() : ''
     });
     setIsDialogOpen(true);
@@ -257,7 +260,14 @@ const CashFlowTypes = () => {
           </span>
         </TableCell>
         <TableCell>{cashFlowType.code}</TableCell>
+        <TableCell>
+          {cashFlowType.cash_flow_type_target === 'all' ? 'Tất cả' :
+            cashFlowType.cash_flow_type_target === 'revenue' ? 'Thu' :
+              cashFlowType.cash_flow_type_target === 'expense' ? 'Chi' :
+                (cashFlowType.cash_flow_type_target ? String(cashFlowType.cash_flow_type_target) : 'N/A')}
+        </TableCell>
         <TableCell>{cashFlowType.Parent?.name || '-'}</TableCell>
+
         <TableCell>
           {new Date(cashFlowType.createdAt).toLocaleDateString('vi-VN')}
         </TableCell>
@@ -297,6 +307,7 @@ const CashFlowTypes = () => {
       name: '',
       code: '',
       parentId: currentParent ? currentParent.id.toString() : 'root',
+      cash_flow_type_target: '',
       position: currentParent ? currentParent.position.toString() : ''
     });
   };
@@ -465,6 +476,19 @@ const CashFlowTypes = () => {
                   />
                 </div>
                 <div className="grid gap-2">
+                  <Label htmlFor="cash_flow_type_target">Mục đích dòng tiền</Label>
+                  <Select value={formData.cash_flow_type_target} onValueChange={(value) => setFormData({ ...formData, cash_flow_type_target: value })}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Chọn mục đích (Tất cả/Thu/Chi)" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Tất cả</SelectItem>
+                      <SelectItem value="revenue">Thu</SelectItem>
+                      <SelectItem value="expense">Chi</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
                   <Label htmlFor="parentId">Loại cha</Label>
                   <Select value={formData.parentId} onValueChange={(value) => setFormData({ ...formData, parentId: value })}>
                     <SelectTrigger>
@@ -489,20 +513,20 @@ const CashFlowTypes = () => {
                 </div>
 
                 {formData.parentId === 'root' && (
-                <div className="grid gap-2">
-                  <Label htmlFor="position">Vị trí</Label>
-                  <Input
-                    id="position"
-                    type="number"
-                    value={formData.position}
-                    onChange={e => setFormData({ ...formData, position: e.target.value })}
-                    placeholder="Vị trí hiển thị (chỉ cho loại gốc)"
-                  />
-                </div>
-              )}
+                  <div className="grid gap-2">
+                    <Label htmlFor="position">Vị trí</Label>
+                    <Input
+                      id="position"
+                      type="number"
+                      value={formData.position}
+                      onChange={e => setFormData({ ...formData, position: e.target.value })}
+                      placeholder="Vị trí hiển thị (chỉ cho loại gốc)"
+                    />
+                  </div>
+                )}
               </div>
 
-              
+
               <DialogFooter>
                 <Button type="submit">
                   {editingCashFlowType ? 'Cập nhật' : 'Tạo mới'}
@@ -585,6 +609,7 @@ const CashFlowTypes = () => {
                 <TableRow>
                   <TableHead>Tên loại dòng tiền</TableHead>
                   <TableHead>Mã</TableHead>
+                  <TableHead>Mục đích dòng tiền</TableHead>
                   <TableHead>Loại cha</TableHead>
                   <TableHead>Ngày tạo</TableHead>
                   <TableHead className="text-right">Thao tác</TableHead>
