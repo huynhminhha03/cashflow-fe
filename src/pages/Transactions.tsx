@@ -64,6 +64,7 @@ import {
   DepartmentService,
   CurrencyService,
   PeriodService,
+  apiClient,
   type Transaction,
   type CashFlow,
   type Budget,
@@ -1687,6 +1688,66 @@ const Transactions = () => {
                 </Button>
                 <Button variant="outline" onClick={clearFilters}>
                   Xóa bộ lọc
+                </Button>
+                <Button variant="outline" size="sm" onClick={async () => {
+                  try {
+                    // Build same params as fetchTransactions for filtering, but remove pagination
+                    const params: any = {
+                      search: search || undefined,
+                      export_excel: true
+                    };
+                    // Remove pagination to get all filtered data
+                    // if (itemsPerPage > 0) params.limit = itemsPerPage;
+                    if (filters.start_date) params.start_date = filters.start_date;
+                    if (filters.end_date) params.end_date = filters.end_date;
+                    if (filters.cash_flow_id && filters.cash_flow_id !== 'all') params.cash_flow_id = parseInt(filters.cash_flow_id);
+                    if (filters.budget_id && filters.budget_id !== 'all') params.budget_id = parseInt(filters.budget_id);
+                    if (filters.department_id && filters.department_id !== 'all') params.department_id = parseInt(filters.department_id);
+                    if (filters.cash_flow_type_id && filters.cash_flow_type_id !== 'all') params.cash_flow_type_id = parseInt(filters.cash_flow_type_id);
+                    if (filters.budget_type_id && filters.budget_type_id !== 'all') params.budget_type_id = parseInt(filters.budget_type_id);
+                    if (filters.period_id && filters.period_id !== 'all') params.period_id = parseInt(filters.period_id);
+                    if (filters.is_paid && filters.is_paid !== 'all') params.is_paid = filters.is_paid === 'true';
+                    if (filters.have_documents && filters.have_documents !== 'all') params.have_documents = filters.have_documents === 'true';
+                    if (filters.is_revenue && filters.is_revenue !== 'all') params.is_revenue = filters.is_revenue === 'true';
+                    if (filters.amount_min) params.amount_min = parseFloat(filters.amount_min);
+                    if (filters.amount_max) params.amount_max = parseFloat(filters.amount_max);
+                    if (filters.currency_id && filters.currency_id !== 'all') params.currency_id = parseInt(filters.currency_id);
+
+                    // Use getBlob to handle binary Excel file response
+                    const { blob, headers } = await apiClient.getBlob('/api/transactions', params);
+
+                    // Check if backend returned JSON error as blob
+                    const contentType = headers.get('content-type') || '';
+                    if (contentType.includes('application/json')) {
+                      const text = await blob.text();
+                      try {
+                        const j = JSON.parse(text);
+                        throw new Error(j.message || 'Lỗi server khi xuất excel');
+                      } catch (e: any) {
+                        throw new Error(text || 'Lỗi server khi xuất excel');
+                      }
+                    }
+
+                    // Otherwise download file
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    // Try to get filename from headers
+                    const disposition = headers.get('content-disposition') || '';
+                    let filename = 'filtered-transactions.xlsx';
+                    const match = /filename\*=UTF-8''(.+)$/.exec(disposition) || /filename="?([^";]+)"?/.exec(disposition);
+                    if (match && match[1]) filename = decodeURIComponent(match[1]);
+                    a.download = filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    window.URL.revokeObjectURL(url);
+                    toast({ title: 'Xuất Excel', description: 'Tệp đã được tải xuống theo bộ lọc.' });
+                  } catch (err: any) {
+                    toast({ title: 'Lỗi', description: err?.message || 'Không thể xuất excel', variant: 'destructive' });
+                  }
+                }}>
+                  Xuất Excel
                 </Button>
               </div>
             </CardHeader>
