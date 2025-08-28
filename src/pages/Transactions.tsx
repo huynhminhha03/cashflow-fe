@@ -287,8 +287,8 @@ const Transactions = () => {
     try {
       const params: any = { limit: 1000 };
       if (moneyTypeParam) {
-        // Use `search` param so backend can filter by revenue/expense if implemented
-        params.search = moneyTypeParam;
+        // Send explicit param `cash_flow_type_target` so backend filters by revenue/expense
+        params.cash_flow_type_target = moneyTypeParam;
       }
       const response = await CashFlowService.getAll(params);
       if (response.success) {
@@ -479,7 +479,8 @@ const Transactions = () => {
     if (moneyType) {
       filtered = filtered.filter(cf => {
         const target = cf.CashFlowType?.cash_flow_type_target;
-        return target === moneyType;
+        // If CashFlowType relation missing (backend already filtered), accept the item.
+        return target ? target === moneyType : true;
       });
     }
 
@@ -588,6 +589,28 @@ const Transactions = () => {
     setIsDialogOpen(true);
   };
 
+  // If transaction_day equals today's date and selected currency is not VND,
+  // use the currency's stored exchange_value (from DB) and lock the input.
+  // If transaction_day is different, allow user to edit exchange_value.
+  React.useEffect(() => {
+    try {
+      const selectedCurrency = currencies.find(c => c.id.toString() === formData.currency_id);
+      // Use local YYYY-MM-DD format to match input[type=date] value
+      const todayStr = new Date().toLocaleDateString('en-CA');
+      const isToday = formData.transaction_day === todayStr;
+
+      if (selectedCurrency && selectedCurrency.code !== 'VND' && isToday) {
+        // If DB rate exists and differs from current form value, update it.
+        if (selectedCurrency.exchange_value && formData.exchange_value !== selectedCurrency.exchange_value) {
+          setFormData(prev => ({ ...prev, exchange_value: selectedCurrency.exchange_value }));
+        }
+      }
+      // Do not clear user's custom input when switching away from today; allow manual edit.
+    } catch (err) {
+      // silent
+    }
+  }, [formData.transaction_day, formData.currency_id, currencies]);
+
   const handleDelete = async (id: number) => {
     if (!confirm('Bạn có chắc chắn muốn xóa giao dịch này?')) return;
 
@@ -630,6 +653,13 @@ const Transactions = () => {
     setBudgetSearch('');
     setCurrencySearch('');
   };
+
+  // Helper to determine if exchange input should be locked (today + non-VND)
+  const isExchangeLocked = React.useMemo(() => {
+    const selectedCurrency = currencies.find(c => c.id.toString() === formData.currency_id);
+    const todayStr = new Date().toLocaleDateString('en-CA');
+    return Boolean(selectedCurrency && selectedCurrency.code !== 'VND' && formData.transaction_day === todayStr);
+  }, [formData.transaction_day, formData.currency_id, currencies]);
 
   const clearFilters = () => {
     setFilters({
@@ -1129,22 +1159,6 @@ const Transactions = () => {
     return numAmount >= 0 ? 'text-success' : 'text-destructive';
   };
 
-  const getCashFlowDisplayName = (cashFlow: CashFlow) => {
-    return `${cashFlow.name} (${cashFlow.code})`;
-  };
-
-  const getBudgetDisplayName = (budget: Budget) => {
-    return `${budget.name} (${budget.code})`;
-  };
-
-  const findCashFlowById = (id: string) => {
-    return cashFlows.find(cf => cf.id.toString() === id);
-  };
-
-  const findBudgetById = (id: string) => {
-    return budgets.find(b => b.id.toString() === id);
-  };
-
   const filterCashFlows = (search: string) => {
     if (!search) return cashFlows;
     return cashFlows.filter(cf =>
@@ -1288,6 +1302,92 @@ const Transactions = () => {
               Thêm giao dịch
             </Button>
           </DialogTrigger>
+          <div className="ml-3 flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={async () => {
+              try {
+                const { blob, headers } = await TransactionService.ExportExcel();
+                // If backend returned JSON error as blob, try to parse text
+                const contentType = headers.get('content-type') || '';
+                if (contentType.includes('application/json')) {
+                  const text = await blob.text();
+                  try {
+                    const j = JSON.parse(text);
+                    throw new Error(j.message || 'Lỗi server khi xuất excel');
+                  } catch (e: any) {
+                    throw new Error(text || 'Lỗi server khi xuất excel');
+                  }
+                }
+                // Otherwise download file
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                // Try to get filename from headers
+                const disposition = headers.get('content-disposition') || '';
+                let filename = 'transactions.xlsx';
+                const match = /filename\*=UTF-8''(.+)$/.exec(disposition) || /filename="?([^";]+)"?/.exec(disposition);
+                if (match && match[1]) filename = decodeURIComponent(match[1]);
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                window.URL.revokeObjectURL(url);
+                toast({ title: 'Xuất Excel', description: 'Tệp đã được tải xuống.' });
+              } catch (err: any) {
+                toast({ title: 'Lỗi', description: err?.message || 'Không thể xuất excel', variant: 'destructive' });
+              }
+            }}>
+              Xuất Excel
+            </Button>
+            <Button variant="outline" size="sm" onClick={async () => {
+              // Open system file picker via hidden input
+              const input = document.createElement('input');
+              input.type = 'file';
+              input.accept = '.xlsx,.xls';
+              input.onchange = async () => {
+                const file = input.files && input.files[0];
+                if (!file) return;
+                try {
+                  const { blob, headers } = await TransactionService.ImportExcel(file);
+                  const contentType = headers.get('content-type') || '';
+                  if (contentType.includes('application/json')) {
+                    const text = await blob.text();
+                    try {
+                      const j = JSON.parse(text);
+                      if (j.success) {
+                        toast({ title: 'Nhập Excel', description: j.message || 'Nhập dữ liệu thành công.' });
+                        fetchTransactions();
+                      } else {
+                        throw new Error(j.message || 'Lỗi khi nhập excel');
+                      }
+                    } catch (e: any) {
+                      throw new Error(text || 'Lỗi khi nhập excel');
+                    }
+                  } else {
+                    // If backend returned a file (e.g., report), download it
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    const disposition = headers.get('content-disposition') || '';
+                    let filename = 'import-result.xlsx';
+                    const match = /filename\*=UTF-8''(.+)$/.exec(disposition) || /filename="?([^";]+)"?/.exec(disposition);
+                    if (match && match[1]) filename = decodeURIComponent(match[1]);
+                    a.download = filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    window.URL.revokeObjectURL(url);
+                    toast({ title: 'Nhập Excel', description: 'Tệp kết quả đã được tải xuống.' });
+                  }
+                } catch (err: any) {
+                  toast({ title: 'Lỗi', description: err?.message || 'Không thể nhập excel', variant: 'destructive' });
+                }
+              };
+              input.click();
+            }}>
+              Nhập Excel
+            </Button>
+
+          </div>
           <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
             <form onSubmit={handleSubmit}>
               <DialogHeader>
@@ -1372,6 +1472,25 @@ const Transactions = () => {
                     </SelectContent>
                   </Select>
                 </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="suggested_code">Mã đề xuất</Label>
+                  <Input
+                    id="suggested_code"
+                    value={formData.suggested_code}
+                    onChange={(e) => setFormData({ ...formData, suggested_code: e.target.value })}
+                    placeholder="Mã đề xuất"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="partner_info">Đối tác</Label>
+                  <Input
+                    id="partner_info"
+                    value={formData.partner_info}
+                    onChange={(e) => setFormData({ ...formData, partner_info: e.target.value })}
+                    placeholder="Tên đối tác, thông tin liên quan"
+                  />
+                </div>
                 <div className="grid gap-2">
                   <Label htmlFor="currency_id">Loại tiền</Label>
                   <Select value={formData.currency_id} onValueChange={(value) => setFormData({ ...formData, currency_id: value })}>
@@ -1398,21 +1517,13 @@ const Transactions = () => {
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="suggested_code">Mã đề xuất</Label>
+                  <Label htmlFor="transaction_day">Ngày giao dịch</Label>
                   <Input
-                    id="suggested_code"
-                    value={formData.suggested_code}
-                    onChange={(e) => setFormData({ ...formData, suggested_code: e.target.value })}
-                    placeholder="Mã đề xuất"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="partner_info">Đối tác</Label>
-                  <Input
-                    id="partner_info"
-                    value={formData.partner_info}
-                    onChange={(e) => setFormData({ ...formData, partner_info: e.target.value })}
-                    placeholder="Tên đối tác, thông tin liên quan"
+                    id="transaction_day"
+                    type="date"
+                    value={formData.transaction_day}
+                    onChange={(e) => setFormData({ ...formData, transaction_day: e.target.value })}
+                    required
                   />
                 </div>
                 {/* Conditional fields for currency */}
@@ -1441,7 +1552,12 @@ const Transactions = () => {
                             onChange={(e) => setFormData({ ...formData, exchange_value: e.target.value })}
                             placeholder="Nhập tỷ giá"
                             required
+                            disabled={isExchangeLocked}
+                            readOnly={isExchangeLocked}
                           />
+                          {isExchangeLocked && (
+                            <div className="text-xs text-muted-foreground">Tỷ giá lấy từ hệ thống (ghi nhận hôm nay)</div>
+                          )}
                         </div>
                       </>
                     );
@@ -1485,16 +1601,7 @@ const Transactions = () => {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="transaction_day">Ngày giao dịch</Label>
-                  <Input
-                    id="transaction_day"
-                    type="date"
-                    value={formData.transaction_day}
-                    onChange={(e) => setFormData({ ...formData, transaction_day: e.target.value })}
-                    required
-                  />
-                </div>
+
               </div>
               <DialogFooter>
                 <Button type="submit">
@@ -1608,50 +1715,112 @@ const Transactions = () => {
                 <span className="text-xs text-muted-foreground font-medium">Tổng tiền</span>
                 <span className="font-bold text-success text-sm">{formatCurrency(totalAmount)}</span>
               </div>
-              {/* Nút check cân quỹ */}
+              {/* Nút check cân quỹ: gọi API và hiển thị kết quả */}
               {(() => {
                 const [open, setOpen] = React.useState(false);
-                const [inputValue, setInputValue] = React.useState('');
-                const [result, setResult] = React.useState<number | null>(null);
-                const handleCheck = () => {
-                  const input = parseFloat(inputValue.replace(/\./g, '').replace(/,/g, ''));
-                  if (!isNaN(input)) {
-                    setResult(input - totalAmount);
-                  } else {
-                    setResult(null);
+                const [startDate, setStartDate] = React.useState('');
+                const [endDate, setEndDate] = React.useState('');
+                const [loadingCheck, setLoadingCheck] = React.useState(false);
+                const [checkResult, setCheckResult] = React.useState<any | null>(null);
+
+                const handleCheck = async () => {
+                  setLoadingCheck(true);
+                  try {
+                    const params: any = {};
+                    if (startDate) params.start_date = startDate;
+                    if (endDate) params.end_date = endDate;
+                    const resp = await TransactionService.getCheckFundBalance(params);
+                    // API returns { success, note, data: { ... } }
+                    setCheckResult(resp.data || resp?.data?.data || null);
+                  } catch (err: any) {
+                    toast({ title: 'Lỗi', description: err?.message || 'Không thể kiểm tra cân quỹ', variant: 'destructive' });
+                    setCheckResult(null);
+                  } finally {
+                    setLoadingCheck(false);
                   }
                 };
+
+                const reset = () => {
+                  setOpen(false);
+                  setStartDate('');
+                  setEndDate('');
+                  setCheckResult(null);
+                };
+
+                const fmt = (v: any) => typeof v === 'number' ? v.toLocaleString('vi-VN') : (v ?? '-');
+
                 return (
                   <div className="relative">
                     <Button size="lg" className="bg-blue-500 text-white" variant="outline" onClick={() => setOpen((v) => !v)}>
                       Kiểm tra cân quỹ
                     </Button>
                     {open && (
-                      <div className="absolute right-0 z-50 mt-2 w-64 bg-white border border-border rounded-lg shadow-lg p-4 flex flex-col gap-2">
-                        <label className="text-sm font-medium">Nhập số tiền cần kiểm tra</label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          className="border rounded px-2 py-1 focus:outline-none focus:ring w-full"
-                          placeholder="Nhập số tiền..."
-                          value={inputValue ? Number(inputValue.replace(/\D/g, '')).toLocaleString('vi-VN') : ''}
-                          onChange={e => setInputValue(e.target.value.replace(/[^\d]/g, ''))}
-                        />
-                        <Button size="sm" onClick={handleCheck}>
-                          Kiểm tra
-                        </Button>
-                        {result !== null && (
-                          <div className="mt-2 text-sm">
-                            <span>Kết quả: </span>
-                            <span className={result === 0 ? 'text-success' : result > 0 ? 'text-primary' : 'text-destructive'}>
-                              {Number(result).toLocaleString('vi-VN')}
-                            </span>
-                            <span> = Số nhập - Tổng tiền</span>
+                      <div className="absolute right-0 z-50 mt-2 w-96 bg-white border border-border rounded-lg shadow-lg p-4 flex flex-col gap-3">
+                        <div className="flex items-center gap-2">
+                          <div className="flex flex-col">
+                            <label className="text-sm">Từ ngày</label>
+                            <input type="date" className="border rounded px-2 py-1" value={startDate} onChange={e => setStartDate(e.target.value)} />
+                          </div>
+                          <div className="flex flex-col">
+                            <label className="text-sm">Đến ngày</label>
+                            <input type="date" className="border rounded px-2 py-1" value={endDate} onChange={e => setEndDate(e.target.value)} />
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <Button size="sm" onClick={handleCheck} disabled={loadingCheck}>
+                            {loadingCheck ? 'Đang kiểm tra...' : 'Kiểm tra'}
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={reset}>Đóng</Button>
+                        </div>
+
+                        {checkResult && (
+                          <div className="space-y-2 text-sm">
+                            <div className="text-xs text-muted-foreground">Khoảng thời gian</div>
+                            <div className="flex gap-2">
+                              <div><strong>{checkResult.start_date || '-'}</strong></div>
+                              <div>-</div>
+                              <div><strong>{checkResult.end_date || '-'}</strong></div>
+                            </div>
+
+                            <div className="pt-2">
+                              <div className="text-xs text-muted-foreground">Số dư thực tế </div>
+                              <div className="font-medium">{fmt(checkResult.actualEndingBalance)} đ</div>
+                            </div>
+
+                            <div>
+                              <div className="text-xs text-muted-foreground">Số dư hệ thống</div>
+                              <div className="font-medium">{fmt(checkResult.systemEndingBalance)} đ</div>
+                            </div>
+
+                            <div>
+                              <div className="text-xs text-muted-foreground">Kết quả kiểm tra</div>
+                              <div className={`font-bold ${Number(checkResult.checkFundBalance) === 0 ? 'text-success' : Number(checkResult.checkFundBalance) > 0 ? 'text-primary' : 'text-destructive'}`}>{fmt(checkResult.checkFundBalance)} đ</div>
+                            </div>
+
+                            {checkResult.cashFlowTypeE && (
+                              <div className="pt-2">
+                                <div className="text-xs text-muted-foreground">Chi tiết Dư tiền cuối kỳ</div>
+                                <div className="border rounded p-2">
+                                  <div className="font-medium">{checkResult.cashFlowTypeE.name} ({checkResult.cashFlowTypeE.code})</div>
+                                  {Array.isArray(checkResult.cashFlowTypeE.children) && checkResult.cashFlowTypeE.children.map((ch: any) => (
+                                    <div key={ch.id} className="mt-2">
+                                      <div className="font-medium">{ch.name} ({ch.code}) — Tổng: {fmt(ch.totalAmount)} đ</div>
+                                      <div className="pl-4 mt-1 text-sm">
+                                        {Array.isArray(ch.cashFlows) && ch.cashFlows.map((cf: any) => (
+                                          <div key={cf.id} className="flex justify-between">
+                                            <div>{cf.name} ({cf.code})</div>
+                                            <div>{fmt(cf.totalAmount)} đ</div>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                           </div>
                         )}
-                        <Button style={{ backgroundColor: "red" }} size="sm" onClick={() => { setOpen(false); setInputValue(''); setResult(null); }}>
-                          Đóng
-                        </Button>
                       </div>
                     )}
                   </div>
@@ -1968,7 +2137,7 @@ const Transactions = () => {
                                   <span className="font-semibold">Đối tác:</span> {viewingTransaction.partner_info || '-'}
                                 </div>
                                 <div>
-                                  <span className="font-semibold">Số tiền:</span> {viewingTransaction.foreign_currency
+                                  <span className="font-semibold">Ngoại tệ:</span> {viewingTransaction.foreign_currency
                                     ? `${parseFloat(viewingTransaction.foreign_currency).toLocaleString()} ${viewingTransaction.Currency?.code} | ${formatCurrency(viewingTransaction.amount)}`
                                     : formatCurrency(viewingTransaction.amount)}
                                 </div>
@@ -2048,22 +2217,6 @@ const Transactions = () => {
                       Hiển thị <span className="font-medium text-foreground">{transactions.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> giao dịch
                     </div>
                     <div className="flex items-center gap-2">
-                      {/* <span className="text-sm text-muted-foreground">Số dòng / trang:</span> */}
-                      {/* <Select value={itemsPerPage === 0 ? 'all' : itemsPerPage.toString()} onValueChange={(value) => {
-                        const v = value === 'all' ? 0 : parseInt(value);
-                        setItemsPerPage(v);
-                      }}>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="10">10</SelectItem>
-                          <SelectItem value="20">20</SelectItem>
-                          <SelectItem value="50">50</SelectItem>
-                          <SelectItem value="100">100</SelectItem>
-                          <SelectItem value="all">Tất cả</SelectItem>
-                        </SelectContent>
-                      </Select> */}
                       <Input
                         className="w-20"
                         value={itemsPerPage === 0 ? '' : String(itemsPerPage)}

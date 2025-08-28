@@ -58,6 +58,114 @@ class ApiClient {
     return this.request<T>(url);
   }
 
+  /**
+   * Fetch a binary response (Blob) and return both blob and headers.
+   */
+  async getBlob(endpoint: string, params?: Record<string, any>): Promise<{ blob: Blob; headers: Headers }> {
+    let cleanParams: Record<string, any> = {};
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') {
+          cleanParams[key] = value;
+        }
+      });
+    }
+    const url = Object.keys(cleanParams).length > 0 ? `${endpoint}?${new URLSearchParams(cleanParams)}` : endpoint;
+    const fullUrl = url.startsWith('http') || endpoint.startsWith('http') ? (url.startsWith('http') ? url : `${endpoint}`) : `${this.baseURL}${url}`;
+    const headers = {
+      ...AuthService.getAuthHeaders(),
+    } as Record<string, string>;
+    const response = await fetch(fullUrl, { headers });
+    if (!response.ok) {
+      // Try to parse JSON error and include URL/status for easier debugging
+      const text = await response.text().catch(() => '');
+      try {
+        const err = JSON.parse(text);
+        throw new Error(`${fullUrl} -> ${err.message || `HTTP error: ${response.status}`}`);
+      } catch {
+        throw new Error(`${fullUrl} -> ${text || `HTTP error: ${response.status}`}`);
+      }
+    }
+    const blob = await response.blob();
+    return { blob, headers: response.headers };
+  }
+
+  /**
+   * POST a FormData and return binary response (blob) plus headers.
+   * Useful for file upload endpoints that may return either JSON (error/result)
+   * or a file (report) as binary.
+   */
+  async postFormDataBlob(endpoint: string, formData: FormData): Promise<{ blob: Blob; headers: Headers }> {
+    const fullUrl = endpoint.startsWith('http') ? endpoint : `${this.baseURL}${endpoint}`;
+    const headers = {
+      // Don't set Content-Type; browser will set multipart/form-data boundary
+      ...AuthService.getAuthHeaders(),
+    } as Record<string, string>;
+    const response = await fetch(fullUrl, { method: 'POST', body: formData, headers });
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      try {
+        const err = JSON.parse(text);
+        throw new Error(`${fullUrl} -> ${err.message || `HTTP error: ${response.status}`}`);
+      } catch {
+        throw new Error(`${fullUrl} -> ${text || `HTTP error: ${response.status}`}`);
+      }
+    }
+    const blob = await response.blob();
+    return { blob, headers: response.headers };
+  }
+
+  /**
+   * Best-effort: attempt to send a GET request with a body using XMLHttpRequest.
+   * Note: Browsers/proxies often ignore/strip bodies on GET; this is a fallback for APIs that
+   * are reachable from tools like Postman but not from standard fetch.
+   */
+  async sendGetWithBody(endpoint: string, formData: FormData): Promise<{ blob: Blob; headers: Headers }> {
+    const fullUrl = `${this.baseURL}${endpoint}`;
+    const authHeaders = AuthService.getAuthHeaders() || {};
+
+    return new Promise((resolve, reject) => {
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', fullUrl, true);
+        // set auth headers
+        Object.entries(authHeaders).forEach(([k, v]) => {
+          try { xhr.setRequestHeader(k, String(v)); } catch { /* ignore */ }
+        });
+        xhr.responseType = 'blob';
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            // build Headers from raw response headers
+            const raw = xhr.getAllResponseHeaders();
+            const headers = new Headers();
+            raw.split('\r\n').forEach(line => {
+              const idx = line.indexOf(':');
+              if (idx > 0) {
+                const name = line.slice(0, idx).trim();
+                const value = line.slice(idx + 1).trim();
+                headers.append(name, value);
+              }
+            });
+            resolve({ blob: xhr.response, headers });
+          } else {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const text = String(reader.result || '');
+              reject(new Error(`${fullUrl} -> ${xhr.status} ${xhr.statusText}: ${text}`));
+            };
+            reader.onerror = () => reject(new Error(`${fullUrl} -> ${xhr.status} ${xhr.statusText}`));
+            try { reader.readAsText(xhr.response); } catch { reject(new Error(`${fullUrl} -> ${xhr.status} ${xhr.statusText}`)); }
+          }
+        };
+        xhr.onerror = () => reject(new Error(`${fullUrl} -> Network error`));
+        // Send formData as body (non-standard for GET). May be ignored by some browsers/servers.
+        xhr.send(formData as any);
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
   async post<T>(endpoint: string, data?: any): Promise<T> {
     return this.request<T>(endpoint, {
       method: 'POST',
@@ -367,6 +475,27 @@ export class TransactionService {
   static async delete(id: number) {
     return apiClient.delete<ApiResponse<null>>(`/api/transactions/${id}`);
   }
+  static async getCheckFundBalance(params?: {
+    start_date?: string;
+    end_date?: string;
+  }) {
+    return apiClient.get<ApiResponse<any>>('/api/transactions/check-fund-balance', params);
+  }
+  static async ExportExcel() {
+    return apiClient.getBlob('/api/transactions/export-excel');
+  }
+  static async ImportExcel(file?: File) {
+    // If no file provided, call import-excel without body (some backends may trigger import by GET)
+    if (!file) {
+      return apiClient.getBlob('/api/transactions/import-excel');
+    }
+    // Build a FormData and attempt to send it as a GET body using the non-standard XHR approach.
+    // This mirrors what tools like Postman can do; browsers may ignore bodies on GET, so this is a best-effort.
+    const fd = new FormData();
+    fd.append('file', file, file.name);
+    // Try sendGetWithBody directly to the import endpoint.
+    return apiClient.sendGetWithBody('/api/transactions/import-excel', fd);
+  }
 }
 
 export class DashboardService {
@@ -418,7 +547,26 @@ export class DashboardService {
   }) {
     return apiClient.get<ApiResponse<any>>('/api/dashboard/transaction-stats-by-cashflow', params);
   }
-
+  static async getTransactionStatsByBudget(params?: {
+    start_date?: string;
+    end_date?: string;
+    budget_type_id?: number;
+  }) {
+    return apiClient.get<ApiResponse<any>>('/api/dashboard/transaction-stats-by-budget', params);
+  }
+  static async getTransactionStatsByCashFlowMonth(params?: {
+    year?: number;
+    department_id?: number;
+    cash_flow_type_id?: number;
+  }) {
+    return apiClient.get<ApiResponse<any>>('/api/dashboard/transaction-stats-by-cashflow-month', params);
+  }
+  static async getTransactionStatsByBudgetMonth(params?: {
+    year?: number;
+    budget_type_id?: number;
+  }) {
+    return apiClient.get<ApiResponse<any>>('/api/dashboard/transaction-stats-by-budget-month', params);
+  }
 }
 
 export interface Period {

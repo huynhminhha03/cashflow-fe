@@ -3,6 +3,7 @@ import { PeriodService } from '@/lib/api';
 import { Label } from '@/components/ui/label';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2, DollarSign, Building2, FileText, Wallet, ChevronDown, ChevronRight } from 'lucide-react';
@@ -16,102 +17,50 @@ import { useNavigate } from 'react-router-dom';
 import TransactionDialog from '@/components/transaction/transactionDialog';
 import { DragDropContext, Droppable, Draggable, DropResult } from 'react-beautiful-dnd';
 
-
 const Dashboard = () => {
+  const { t } = useTranslation();
+  const { toast } = useToast();
   const navigate = useNavigate();
 
-  // TransactionDialog state
-  const [isTransactionDialogOpen, setIsTransactionDialogOpen] = useState(false);
-  const [transactionDialogFilters, setTransactionDialogFilters] = useState<Record<string, any>>({});
-
-  // ...existing code...
-  // Lấy tất cả dữ liệu khi vào trang lần đầu
-  useEffect(() => {
-    // Gọi tất cả các API cần thiết
-    const fetchAll = async () => {
-      setLoadingOverview(true);
-      setLoadingTrend(true);
-      setLoadingCashFlow(true);
-      setLoadingDepartments(true);
-      setLoadingBudget(true);
-      setLoadingStatsByCL(true);
-      try {
-        // Helper loại bỏ các trường rỗng/undefined
-        const filterParams = (params) => {
-          const result = {};
-          Object.entries(params).forEach(([key, value]) => {
-            if (value !== undefined && value !== '') {
-              result[key] = value;
-            }
-          });
-          return result;
-        };
-        const [overviewRes, deptRes, budgetTypeRes, cashFlowTypeRes, topDeptRes, budgetUtilRes, statsByCLRes] = await Promise.all([
-          DashboardService.getOverview(filterParams({ start_date: '', end_date: '' })),
-          DepartmentService.getAll(),
-          BudgetTypeService.getAll(),
-          CashFlowTypeService.getAll(),
-          DashboardService.getTopDepartments(filterParams({ start_date: '', end_date: '', limit: 10 })),
-          DashboardService.getBudgetUtilization(filterParams({ start_date: '', end_date: '' })),
-          DashboardService.getTransactionStatsByCashFlow({})
-        ]);
-        setOverview(overviewRes.data);
-        setDepartments(Array.isArray(deptRes.data.departments) ? deptRes.data.departments : []);
-        setBudgetTypes(Array.isArray(budgetTypeRes.data.budgetTypes) ? budgetTypeRes.data.budgetTypes : []);
-        setCashFlowTypes(Array.isArray(cashFlowTypeRes.data.cashFlowTypes) ? cashFlowTypeRes.data.cashFlowTypes : []);
-        setTopDepartments(topDeptRes.data.topDepartments || []);
-        setBudgetUtilization(budgetUtilRes.data.budgetUtilization || []);
-        setTransactionStatsByCL(statsByCLRes.data.cashFlowTypeStats || []);
-      } catch (error) {
-        toast({
-          title: t('error.loadData'),
-          description: error instanceof Error ? error.message : t('error.loadData'),
-          variant: 'destructive',
-        });
-      } finally {
-        setLoadingOverview(false);
-        setLoadingTrend(false);
-        setLoadingCashFlow(false);
-        setLoadingDepartments(false);
-        setLoadingBudget(false);
-        setLoadingStatsByCL(false);
-      }
-    };
-    fetchAll();
-  }, []);
-  // Phân trang cho transactionTrends
+  // Trend pagination
   const [trendPage, setTrendPage] = useState(1);
   const [trendItemsPerPage, setTrendItemsPerPage] = useState(10);
   const trendPageSize = trendItemsPerPage;
-  const { t } = useTranslation();
-  const { toast } = useToast();
 
-  // State cho các filter và dữ liệu
+  // Core data state
+  const [overview, setOverview] = useState<DashboardOverview | null>(null);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [budgetTypes, setBudgetTypes] = useState<BudgetType[]>([]);
   const [cashFlowTypes, setCashFlowTypes] = useState<CashFlowType[]>([]);
-  const [overview, setOverview] = useState<DashboardOverview | null>(null);
-  // Loading state cho từng module
+
+  // Loading flags
   const [loadingOverview, setLoadingOverview] = useState(true);
   const [loadingTrend, setLoadingTrend] = useState(false);
   const [loadingCashFlow, setLoadingCashFlow] = useState(false);
   const [loadingDepartments, setLoadingDepartments] = useState(false);
   const [loadingBudget, setLoadingBudget] = useState(false);
   const [loadingStatsByCL, setLoadingStatsByCL] = useState(false);
+
+  // Datasets
   const [transactionTrends, setTransactionTrends] = useState<TrendData[]>([]);
   const [cashFlowStats, setCashFlowStats] = useState<any[]>([]);
   const [topDepartments, setTopDepartments] = useState<any[]>([]);
   const [budgetUtilization, setBudgetUtilization] = useState<any[]>([]);
   const [transactionStatsByCL, setTransactionStatsByCL] = useState<any[]>([]);
+
   // Track collapsed state for root rows in statsByCL (keyed by id or index)
   const [collapsedRoots, setCollapsedRoots] = useState<Record<string, boolean>>({});
 
-  const toggleRootCollapsed = (key: string) => {
+  // Generic toggle for any collapsible row (root or child)
+  const toggleChildCollapsed = (key: string) => {
     setCollapsedRoots(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
-  // Generic toggle for any collapsible row (root or child)
-  const toggleChildCollapsed = (key: string) => {
+  // TransactionDialog state
+  const [isTransactionDialogOpen, setIsTransactionDialogOpen] = useState(false);
+  const [transactionDialogFilters, setTransactionDialogFilters] = useState<Record<string, any>>({});
+
+  const toggleRootCollapsed = (key: string) => {
     setCollapsedRoots(prev => ({ ...prev, [key]: !prev[key] }));
   };
   // Phân trang cho các bảng từng tab
@@ -119,27 +68,22 @@ const Dashboard = () => {
   const [cfStatsPage, setCfStatsPage] = useState(1);
   const [cfStatsItemsPerPage, setCfStatsItemsPerPage] = useState(10);
   const cfStatsPageSize = cfStatsItemsPerPage;
-  const totalCfStatsPages = Math.ceil(cashFlowStats.length / cfStatsPageSize);
-  const pagedCfStats = cashFlowStats.slice((cfStatsPage - 1) * cfStatsPageSize, cfStatsPage * cfStatsPageSize);
 
   // Departments tab
   const [deptPage, setDeptPage] = useState(1);
   const [deptItemsPerPage, setDeptItemsPerPage] = useState(10);
   const deptPageSize = deptItemsPerPage;
-  const totalDeptPages = Math.ceil(topDepartments.length / deptPageSize);
-  const pagedDepartments = topDepartments.slice((deptPage - 1) * deptPageSize, deptPage * deptPageSize);
+
 
   // Budget tab
   const [budgetPage, setBudgetPage] = useState(1);
   const [budgetItemsPerPage, setBudgetItemsPerPage] = useState(10);
   const budgetPageSize = budgetItemsPerPage;
-  const totalBudgetPages = Math.ceil(budgetUtilization.length / budgetPageSize);
-  const pagedBudget = budgetUtilization.slice((budgetPage - 1) * budgetPageSize, budgetPage * budgetPageSize);
+
 
   // StatsByCL tab - removed pagination, show all items with scroll
   // Tính toán phân trang sau khi transactionTrends đã được khai báo
-  const totalTrendPages = Math.ceil(transactionTrends.length / trendPageSize);
-  const pagedTrends = transactionTrends.slice((trendPage - 1) * trendPageSize, trendPage * trendPageSize);
+
 
   // Filter state
   const [overviewFilter, setOverviewFilter] = useState({ start_date: '', end_date: '' });
@@ -148,6 +92,23 @@ const Dashboard = () => {
   const [topDepartmentsFilter, setTopDepartmentsFilter] = useState({ start_date: '', end_date: '', limit: '10' });
   const [budgetUtilizationFilter, setBudgetUtilizationFilter] = useState({ start_date: '', end_date: '', budget_type_id: '' });
   const [tranStatsByCLFilter, setTranStatsByCLFilter] = useState({ start_date: '', end_date: '', deparment_id: '', cash_flow_type_id: '' });
+
+  // New stats and loading flags for additional dashboard tabs
+  const [transactionStatsByBudget, setTransactionStatsByBudget] = useState<any[]>([]);
+  const [transactionStatsByCashFlowMonth, setTransactionStatsByCashFlowMonth] = useState<any[]>([]);
+  // Keep raw/full payload from the server so we can display exactly what the API returned
+  // (raw payload storage removed to simplify UI)
+  const [transactionStatsByBudgetMonth, setTransactionStatsByBudgetMonth] = useState<any[]>([]);
+  const [loadingStatsByBudget, setLoadingStatsByBudget] = useState(false);
+  const [loadingStatsByCFMonth, setLoadingStatsByCFMonth] = useState(false);
+  const [loadingStatsByBudgetMonth, setLoadingStatsByBudgetMonth] = useState(false);
+
+  // Toggle to show raw/full JSON data for cash-flow-month tab (removed)
+
+  // Filters for new tabs
+  const [tranStatsByBudgetFilter, setTranStatsByBudgetFilter] = useState({ start_date: '', end_date: '', budget_type_id: '' });
+  const [tranStatsByCFMonthFilter, setTranStatsByCFMonthFilter] = useState({ year: new Date().getFullYear(), department_id: '', cash_flow_type_id: '' });
+  const [tranStatsByBudgetMonthFilter, setTranStatsByBudgetMonthFilter] = useState({ year: new Date().getFullYear(), budget_type_id: '' });
 
   // Drag and drop handler for statsByCL
   const handleStatsByCLDragEnd = (result: DropResult) => {
@@ -483,6 +444,82 @@ const Dashboard = () => {
     fetchTransactionStatsByCL();
   }, [toast, t, tranStatsByCLFilter.start_date, tranStatsByCLFilter.end_date, tranStatsByCLFilter.deparment_id, tranStatsByCLFilter.cash_flow_type_id]);
 
+  // Fetch Transaction Stats By Budget
+  useEffect(() => {
+    const fetchTransactionStatsByBudget = async () => {
+      try {
+        setLoadingStatsByBudget(true);
+        const response = await DashboardService.getTransactionStatsByBudget({
+          start_date: tranStatsByBudgetFilter.start_date,
+          end_date: tranStatsByBudgetFilter.end_date,
+          budget_type_id: tranStatsByBudgetFilter.budget_type_id ? Number(tranStatsByBudgetFilter.budget_type_id) : undefined,
+        });
+        // Some endpoints return the array under different keys; prefer `budgetTypeStats` if present
+        setTransactionStatsByBudget(response.data.budgetTypeStats || response.data.budgetStats || response.data.transactionStats || []);
+      } catch (error) {
+        toast({
+          title: t('error.loadData'),
+          description: error instanceof Error ? error.message : t('error.loadData'),
+          variant: 'destructive',
+        });
+      } finally {
+        setLoadingStatsByBudget(false);
+      }
+    };
+    fetchTransactionStatsByBudget();
+  }, [toast, t, tranStatsByBudgetFilter.start_date, tranStatsByBudgetFilter.end_date, tranStatsByBudgetFilter.budget_type_id]);
+
+  // Fetch Transaction Stats By CashFlow Month
+  useEffect(() => {
+    const fetchTransactionStatsByCFMonth = async () => {
+      try {
+        setLoadingStatsByCFMonth(true);
+        const response = await DashboardService.getTransactionStatsByCashFlowMonth({
+          year: tranStatsByCFMonthFilter.year ? Number(tranStatsByCFMonthFilter.year) : undefined,
+          department_id: tranStatsByCFMonthFilter.department_id ? Number(tranStatsByCFMonthFilter.department_id) : undefined,
+          cash_flow_type_id: tranStatsByCFMonthFilter.cash_flow_type_id ? Number(tranStatsByCFMonthFilter.cash_flow_type_id) : undefined,
+        });
+        // Save both a normalized array for the UI and the full response payload for inspection
+        setTransactionStatsByCashFlowMonth(response.data.cashFlowTypeStats || response.data.monthlyStats || response.data.cashFlowMonthStats || []);
+      } catch (error) {
+        toast({
+          title: t('error.loadData'),
+          description: error instanceof Error ? error.message : t('error.loadData'),
+          variant: 'destructive',
+        });
+      } finally {
+        setLoadingStatsByCFMonth(false);
+      }
+    };
+    fetchTransactionStatsByCFMonth();
+  }, [toast, t, tranStatsByCFMonthFilter.year, tranStatsByCFMonthFilter.department_id, tranStatsByCFMonthFilter.cash_flow_type_id]);
+
+  // Fetch Transaction Stats By Budget Month
+  useEffect(() => {
+    const fetchTransactionStatsByBudgetMonth = async () => {
+      try {
+        setLoadingStatsByBudgetMonth(true);
+        const response = await DashboardService.getTransactionStatsByBudgetMonth({
+          year: tranStatsByBudgetMonthFilter.year ? Number(tranStatsByBudgetMonthFilter.year) : undefined,
+          budget_type_id: tranStatsByBudgetMonthFilter.budget_type_id ? Number(tranStatsByBudgetMonthFilter.budget_type_id) : undefined,
+        });
+        // Backend can return different shapes. Try several fallbacks so the UI can consume the payload the server returns.
+        const payload = response.data || {};
+        const normalized = payload.budgetTypeStats || payload.monthlyStats || payload.monthlyBudgetStats || payload.budgetMonthStats || payload.budgetStats || [];
+        setTransactionStatsByBudgetMonth(Array.isArray(normalized) ? normalized : []);
+      } catch (error) {
+        toast({
+          title: t('error.loadData'),
+          description: error instanceof Error ? error.message : t('error.loadData'),
+          variant: 'destructive',
+        });
+      } finally {
+        setLoadingStatsByBudgetMonth(false);
+      }
+    };
+    fetchTransactionStatsByBudgetMonth();
+  }, [toast, t, tranStatsByBudgetMonthFilter.year, tranStatsByBudgetMonthFilter.budget_type_id]);
+
   // Format Currency
   const formatCurrency = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
@@ -567,8 +604,22 @@ const Dashboard = () => {
     { key: 'departments', label: 'Phòng ban nổi bật' },
     { key: 'budget', label: 'Hiệu suất sử dụng ngân sách' },
     { key: 'statsByCL', label: 'Thống kê giao dịch theo dòng tiền' },
+    { key: 'statsByBudget', label: 'Thống kê giao dịch theo ngân sách' },
+    { key: 'statsByCFMonth', label: 'Thống kê dòng tiền theo tháng' },
+    { key: 'statsByBudgetMonth', label: 'Thống kê ngân sách theo tháng' },
+
   ];
   const [activeTab, setActiveTab] = useState('trend');
+
+  // Derived pagination values (placed after state declarations)
+  const totalCfStatsPages = Math.ceil(cashFlowStats.length / cfStatsPageSize);
+  const pagedCfStats = cashFlowStats.slice((cfStatsPage - 1) * cfStatsPageSize, cfStatsPage * cfStatsPageSize);
+  const totalDeptPages = Math.ceil(topDepartments.length / deptPageSize);
+  const pagedDepartments = topDepartments.slice((deptPage - 1) * deptPageSize, deptPage * deptPageSize);
+  const totalBudgetPages = Math.ceil(budgetUtilization.length / budgetPageSize);
+  const pagedBudget = budgetUtilization.slice((budgetPage - 1) * budgetPageSize, budgetPage * budgetPageSize);
+  const totalTrendPages = Math.ceil(transactionTrends.length / trendPageSize);
+  const pagedTrends = transactionTrends.slice((trendPage - 1) * trendPageSize, trendPage * trendPageSize);
 
   return dashboardContent || (
     <div className="space-y-8 px-4 py-6 max-w-screen-xl mx-auto">
@@ -627,7 +678,7 @@ const Dashboard = () => {
                 <CardTitle className="text-sm font-semibold">{stat.title}</CardTitle>
                 <Icon className={`h-5 w-5 ${stat.color}`} />
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-4">
                 <div className="text-2xl font-bold mb-1">{stat.value}</div>
                 <p className="text-xs text-muted-foreground">{stat.description}</p>
               </CardContent>
@@ -635,9 +686,9 @@ const Dashboard = () => {
           );
         })}
       </div>
+
       {/* Department and Budget Stats */}
       <div className="grid gap-6 md:grid-cols-2">
-        {/* Department Stats */}
         <section>
           <h2 className="text-lg font-semibold mb-2">{t('dashboard.departmentStats.title')}</h2>
           <Card className="border border-border/60">
@@ -680,7 +731,7 @@ const Dashboard = () => {
             </CardContent>
           </Card>
         </section>
-        {/* Budget Stats */}
+
         <section>
           <h2 className="text-lg font-semibold mb-2">{t('dashboard.budgetTypeStats.title')}</h2>
           <Card className="border border-border/60">
@@ -726,17 +777,20 @@ const Dashboard = () => {
       {/* Tabs */}
       <div className="mb-6">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="flex gap-2">
-            {tabList.map(tab => (
-              <TabsTrigger
-                key={tab.key}
-                value={tab.key}
-                className="flex-1 px-4 py-2 rounded-md data-[state=active]:bg-primary data-[state=active]:text-white"
-              >
-                {tab.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+          {/* Scrollable tab list wrapper: limits width to container and enables horizontal scroll when tabs overflow */}
+          <div className="w-full overflow-x-auto">
+            <TabsList className="inline-flex gap-2 min-w-max px-1">
+              {tabList.map(tab => (
+                <TabsTrigger
+                  key={tab.key}
+                  value={tab.key}
+                  className="px-4 py-2 rounded-md data-[state=active]:bg-primary data-[state=active]:text-white whitespace-nowrap"
+                >
+                  {tab.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
           <TabsContent value="trend">
             <section className="mb-8">
               <div className="mb-2">
@@ -834,6 +888,319 @@ const Dashboard = () => {
                         </div>
                       )}
                     </div>
+                  )}
+                </CardContent>
+              </Card>
+            </section>
+          </TabsContent>
+          <TabsContent value="statsByBudget">
+            <section className="mb-8">
+              <div className="mb-2">
+                <h2 className="text-lg font-semibold">Thống kê giao dịch theo ngân sách</h2>
+              </div>
+              <div className="mb-4">
+                <Filter fields={[{ type: 'date', name: 'start_date', label: 'Từ ngày' }, { type: 'date', name: 'end_date', label: 'Đến ngày' }, { type: 'select', name: 'budget_type_id', label: 'Loại ngân sách', options: budgetTypeOptions }]} values={tranStatsByBudgetFilter} onChange={handleFilterChange(setTranStatsByBudgetFilter)} />
+              </div>
+              <Card className="border border-border/60 mt-2">
+                <CardContent className="p-4 overflow-y-auto">
+                  {loadingStatsByBudget ? (
+                    <div className="flex items-center space-x-2"><Loader2 className="h-5 w-5 animate-spin" /><span>{t('common.loading')}</span></div>
+                  ) : transactionStatsByBudget.length === 0 ? (
+                    <div className="text-muted-foreground">{t('common.noData')}</div>
+                  ) : (
+                    <div style={{ overflowX: 'auto', transform: 'scaleY(-1)' }}>
+                      <Table style={{ transform: 'scaleY(-1)' }}>
+                        <TableHeader>
+                          <TableRow className="bg-gray-50">
+                            <TableHead className="text-left font-semibold">Tên ngân sách</TableHead>
+                            <TableHead className="text-right font-semibold">Tổng số tiền</TableHead>
+                            <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {transactionStatsByBudget.map((item, idx) => {
+                            const rootKey = `statsByBudget-${item.id ?? idx}`;
+                            const isCollapsed = !!collapsedRoots[rootKey];
+                            const rows: JSX.Element[] = [];
+
+                            rows.push(
+                              <TableRow key={rootKey} className="cursor-pointer hover:bg-accent/40 transition" onClick={() => toggleRootCollapsed(rootKey)}>
+                                <TableCell>
+                                  <button
+                                    aria-label={isCollapsed ? 'collapse' : 'expand'}
+                                    className="mr-2 text-sm p-1 rounded hover:bg-muted"
+                                    onClick={(e) => { e.stopPropagation(); toggleRootCollapsed(rootKey); }}
+                                  >
+                                    {isCollapsed ? (
+                                      <ChevronDown className="h-4 w-4 inline" />
+                                    ) : (
+                                      <ChevronRight className="h-4 w-4 inline" />
+                                    )}
+                                  </button>
+                                  <span className="font-medium">{item.name || item.Budget?.name || item.id}</span>
+                                  {item.averageAmount !== undefined && (
+                                    <div className="text-xs text-muted-foreground">Trung bình: {formatCurrency(item.averageAmount)}</div>
+                                  )}
+                                </TableCell>
+                                <TableCell className="text-right text-orange-700">{formatCurrency(item.totalAmount ?? item.totalSpent ?? 0)}</TableCell>
+                                <TableCell className="text-right">{item.transactionCount ?? 0} {t('common.items')}</TableCell>
+                              </TableRow>
+                            );
+
+                            if (!isCollapsed && Array.isArray(item.budgets)) {
+                              item.budgets.forEach((b, bi) => {
+                                rows.push(
+                                  <TableRow
+                                    key={`${rootKey}-child-${b.id ?? bi}`}
+                                    className="bg-muted/5 cursor-pointer hover:bg-accent/40 transition"
+                                    onClick={() => openTransactionDialog({ budget_id: b.id })}
+                                    tabIndex={0}
+                                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { openTransactionDialog({ budget_id: b.id }); } }}
+                                  >
+                                    <TableCell className="pl-8">{b.name || b.code || `#${b.id ?? bi}`}</TableCell>
+                                    <TableCell className="text-right text-orange-600">{formatCurrency(b.totalAmount ?? 0)}</TableCell>
+                                    <TableCell className="text-right">{b.transactionCount ?? 0}</TableCell>
+                                  </TableRow>
+                                );
+                              });
+                            }
+
+                            return rows;
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </section>
+          </TabsContent>
+
+          <TabsContent value="statsByCFMonth">
+            <section className="mb-8">
+              <div className="mb-2">
+                <h2 className="text-lg font-semibold">Thống kê dòng tiền theo tháng</h2>
+              </div>
+              <div className="mb-4">
+                <Filter fields={[{ type: 'text', name: 'year', label: 'Năm' }, { type: 'select', name: 'deparment_id', label: 'Phòng ban', options: departmentOptions }, { type: 'select', name: 'cash_flow_type_id', label: 'Loại dòng tiền', options: cashFlowTypeOptions }]} values={tranStatsByCFMonthFilter as any} onChange={handleFilterChange(setTranStatsByCFMonthFilter)} />
+              </div>
+              <Card className="border border-border/60 mt-2">
+                <CardContent className="p-4 overflow-y-auto">
+                  {loadingStatsByCFMonth ? (
+                    <div className="flex items-center space-x-2"><Loader2 className="h-5 w-5 animate-spin" /><span>{t('common.loading')}</span></div>
+                  ) : transactionStatsByCashFlowMonth.length === 0 ? (
+                    <div className="text-muted-foreground">{t('common.noData')}</div>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="bg-gray-50">
+                          <TableHead className="text-left font-semibold">Tên dòng tiền</TableHead>
+                          <TableHead className="text-left font-semibold">Mã</TableHead>
+                          <TableHead className="text-left font-semibold">Phòng ban</TableHead>
+                          {/* Month columns 1..12 */}
+                          {Array.from({ length: 12 }).map((_, i) => (
+                            <TableHead key={`mth-head-${i + 1}`} className="text-right font-semibold">Tháng {i + 1}</TableHead>
+                          ))}
+                          <TableHead className="text-right font-semibold">Tổng (Năm)</TableHead>
+                          <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
+                          <TableHead className="text-right font-semibold">Trung bình</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {transactionStatsByCashFlowMonth.map((root: any, rootIdx: number) => {
+                          const rootKey = `cfMonth-${root.id ?? rootIdx}`;
+                          const isCollapsed = !!collapsedRoots[rootKey];
+
+                          // Sum yearly total from monthlyStats if present
+                          const monthly = Array.isArray(root.monthlyStats) ? root.monthlyStats : [];
+                          const monthlyMap = new Map<number, any>(monthly.map((m: any) => [Number(m.month), m]));
+                          const yearlyTotal = monthly.reduce((s: number, m: any) => s + Number(m.totalAmount || m.amount || 0), 0);
+
+                          return (
+                            <React.Fragment key={rootKey}>
+                              <TableRow
+                                className="cursor-pointer hover:bg-accent/40 transition"
+                                onClick={() => toggleRootCollapsed(rootKey)}
+                                tabIndex={0}
+                                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { toggleRootCollapsed(rootKey); } }}
+                                role="button"
+                                aria-label={root.name || root.code || `CF ${rootIdx}`}>
+                                <TableCell>
+                                  <button
+                                    aria-label={isCollapsed ? 'collapse' : 'expand'}
+                                    className="mr-2 text-sm p-1 rounded hover:bg-muted"
+                                    onClick={(e) => { e.stopPropagation(); toggleRootCollapsed(rootKey); }}
+                                  >
+                                    {isCollapsed ? (
+                                      <ChevronDown className="h-4 w-4 inline" />
+                                    ) : (
+                                      <ChevronRight className="h-4 w-4 inline" />
+                                    )}
+                                  </button>
+                                  <span className="font-medium">{root.name || root.title || `#${root.id ?? rootIdx}`}</span>
+                                </TableCell>
+                                <TableCell>{root.code || '-'}</TableCell>
+                                <TableCell>{root.departmentName || root.department || '-'}</TableCell>
+                                {Array.from({ length: 12 }).map((_, mi) => {
+                                  const mIdx = mi + 1;
+                                  const mVal = monthlyMap.get(mIdx);
+                                  const amt = mVal ? (mVal.totalAmount ?? mVal.amount ?? 0) : 0;
+                                  return (
+                                    <TableCell key={`root-${rootKey}-m-${mIdx}`} className="text-right text-sm text-muted-foreground">{mVal ? formatCurrency(amt) : '-'}</TableCell>
+                                  );
+                                })}
+                                <TableCell className="text-right text-teal-700">{formatCurrency(yearlyTotal)}</TableCell>
+                                <TableCell className="text-right">{root.transactionCount ?? '-'}</TableCell>
+                                <TableCell className="text-right">{root.averageAmount ? formatCurrency(root.averageAmount) : '-'}</TableCell>
+                              </TableRow>
+
+                              {/* Children rows */}
+                              {!isCollapsed && Array.isArray(root.childrenStats) && root.childrenStats.length > 0 && root.childrenStats.map((child: any, ci: number) => {
+                                const childKey = `${rootKey}-child-${child.id ?? ci}`;
+                                const childMonthly = Array.isArray(child.monthlyStats) ? child.monthlyStats : [];
+                                const childMonthlyMap = new Map<number, any>(childMonthly.map((m: any) => [Number(m.month), m]));
+                                const childTotal = childMonthly.reduce((s: number, m: any) => s + Number(m.totalAmount || m.amount || 0), 0);
+                                return (
+                                  <TableRow key={childKey} className="bg-gray-50 cursor-pointer hover:bg-accent/40 transition"
+                                    onClick={() => openTransactionDialog({ cash_flow_type_id: child.id })}
+                                    tabIndex={0}
+                                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { openTransactionDialog({ cash_flow_type_id: child.id }); } }}
+                                    role="button"
+                                    aria-label={child.name}>
+                                    <TableCell className="pl-8 font-normal">{child.name || `#${child.id ?? ci}`}</TableCell>
+                                    <TableCell>{child.code || '-'}</TableCell>
+                                    <TableCell>{child.departmentName || child.department || '-'}</TableCell>
+                                    {Array.from({ length: 12 }).map((_, mi) => {
+                                      const mIdx = mi + 1;
+                                      const mVal = childMonthlyMap.get(mIdx);
+                                      const amt = mVal ? (mVal.totalAmount ?? mVal.amount ?? 0) : 0;
+                                      return (
+                                        <TableCell key={`child-${childKey}-m-${mIdx}`} className="text-right text-sm text-muted-foreground">{mVal ? formatCurrency(amt) : '-'}</TableCell>
+                                      );
+                                    })}
+                                    <TableCell className="text-right text-teal-500">{formatCurrency(childTotal)}</TableCell>
+                                    <TableCell className="text-right">{child.transactionCount ?? '-'}</TableCell>
+                                    <TableCell className="text-right">{child.averageAmount ? formatCurrency(child.averageAmount) : '-'}</TableCell>
+                                  </TableRow>
+                                );
+                              })}
+                            </React.Fragment>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  )}
+                  {/* Raw JSON toggle removed */}
+                </CardContent>
+              </Card>
+            </section>
+          </TabsContent>
+
+          <TabsContent value="statsByBudgetMonth">
+            <section className="mb-8">
+              <div className="mb-2">
+                <h2 className="text-lg font-semibold">Thống kê ngân sách theo tháng</h2>
+              </div>
+              <div className="mb-4">
+                <Filter fields={[{ type: 'text', name: 'year', label: 'Năm' }, { type: 'select', name: 'budget_type_id', label: 'Loại ngân sách', options: budgetTypeOptions }]} values={tranStatsByBudgetMonthFilter as any} onChange={handleFilterChange(setTranStatsByBudgetMonthFilter)} />
+              </div>
+              <Card className="border border-border/60 mt-2">
+                <CardContent className="p-4 overflow-y-auto">
+                  {loadingStatsByBudgetMonth ? (
+                    <div className="flex items-center space-x-2"><Loader2 className="h-5 w-5 animate-spin" /><span>{t('common.loading')}</span></div>
+                  ) : transactionStatsByBudgetMonth.length === 0 ? (
+                    <div className="text-muted-foreground">{t('common.noData')}</div>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="bg-gray-50">
+                          <TableHead className="text-left font-semibold">Tên ngân sách</TableHead>
+                          <TableHead className="text-left font-semibold">Mã</TableHead>
+                          {/* Month columns 1..12 */}
+                          {Array.from({ length: 12 }).map((_, i) => (
+                            <TableHead key={`bud-mth-head-${i + 1}`} className="text-right font-semibold">Tháng {i + 1}</TableHead>
+                          ))}
+                          <TableHead className="text-right font-semibold">Tổng (Năm)</TableHead>
+                          <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {transactionStatsByBudgetMonth.map((root: any, rootIdx: number) => {
+                          const rootKey = `budgetMonth-${root.id ?? rootIdx}`;
+                          const isCollapsed = !!collapsedRoots[rootKey];
+
+                          const monthly = Array.isArray(root.monthlyStats) ? root.monthlyStats : [];
+                          const monthlyMap = new Map<number, any>(monthly.map((m: any) => [Number(m.month), m]));
+                          const yearlyTotal = monthly.reduce((s: number, m: any) => s + Number(m.totalAmount || m.amount || 0), 0);
+
+                          return (
+                            <React.Fragment key={rootKey}>
+                              <TableRow
+                                className="cursor-pointer hover:bg-accent/40 transition"
+                                onClick={() => toggleRootCollapsed(rootKey)}
+                                tabIndex={0}
+                                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { toggleRootCollapsed(rootKey); } }}
+                                role="button"
+                                aria-label={root.name || `Budget ${rootIdx}`}>
+                                <TableCell>
+                                  <button
+                                    aria-label={isCollapsed ? 'collapse' : 'expand'}
+                                    className="mr-2 text-sm p-1 rounded hover:bg-muted"
+                                    onClick={(e) => { e.stopPropagation(); toggleRootCollapsed(rootKey); }}
+                                  >
+                                    {isCollapsed ? (
+                                      <ChevronDown className="h-4 w-4 inline" />
+                                    ) : (
+                                      <ChevronRight className="h-4 w-4 inline" />
+                                    )}
+                                  </button>
+                                  <span className="font-medium">{root.name || `#${root.id ?? rootIdx}`}</span>
+                                </TableCell>
+                                <TableCell className="text-left">{root.code || '-'}</TableCell>
+                                {Array.from({ length: 12 }).map((_, mi) => {
+                                  const mIdx = mi + 1;
+                                  const mVal = monthlyMap.get(mIdx);
+                                  const amt = mVal ? (mVal.totalAmount ?? mVal.amount ?? 0) : 0;
+                                  return (
+                                    <TableCell key={`root-${rootKey}-m-${mIdx}`} className="text-right text-sm text-muted-foreground">{mVal ? formatCurrency(amt) : '-'}</TableCell>
+                                  );
+                                })}
+                                <TableCell className="text-right text-orange-700">{formatCurrency(yearlyTotal)}</TableCell>
+                                <TableCell className="text-right">{root.transactionCount ?? '-'}</TableCell>
+                              </TableRow>
+
+                              {!isCollapsed && Array.isArray(root.childrenStats) && root.childrenStats.length > 0 && root.childrenStats.map((child: any, ci: number) => {
+                                const childKey = `${rootKey}-child-${child.id ?? ci}`;
+                                const childMonthly = Array.isArray(child.monthlyStats) ? child.monthlyStats : [];
+                                const childMonthlyMap = new Map<number, any>(childMonthly.map((m: any) => [Number(m.month), m]));
+                                const childTotal = childMonthly.reduce((s: number, m: any) => s + Number(m.totalAmount || m.amount || 0), 0);
+                                return (
+                                  <TableRow key={childKey} className="bg-gray-50 cursor-pointer hover:bg-accent/40 transition"
+                                    onClick={() => openTransactionDialog({ budget_id: child.id })}
+                                    tabIndex={0}
+                                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { openTransactionDialog({ budget_id: child.id }); } }}
+                                    role="button"
+                                    aria-label={child.name}>
+                                    <TableCell className="pl-8 font-normal">{child.name || `#${child.id ?? ci}`}</TableCell>
+                                    <TableCell>{child.code || '-'}</TableCell>
+                                    {Array.from({ length: 12 }).map((_, mi) => {
+                                      const mIdx = mi + 1;
+                                      const mVal = childMonthlyMap.get(mIdx);
+                                      const amt = mVal ? (mVal.totalAmount ?? mVal.amount ?? 0) : 0;
+                                      return (
+                                        <TableCell key={`child-${childKey}-m-${mIdx}`} className="text-right text-sm text-muted-foreground">{mVal ? formatCurrency(amt) : '-'}</TableCell>
+                                      );
+                                    })}
+                                    <TableCell className="text-right text-orange-600">{formatCurrency(childTotal)}</TableCell>
+                                    <TableCell className="text-right">{child.transactionCount ?? '-'}</TableCell>
+                                  </TableRow>
+                                );
+                              })}
+                            </React.Fragment>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
                   )}
                 </CardContent>
               </Card>
