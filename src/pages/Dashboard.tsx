@@ -924,7 +924,18 @@ const Dashboard = () => {
                             const rows: JSX.Element[] = [];
 
                             rows.push(
-                              <TableRow key={rootKey} className="cursor-pointer hover:bg-accent/40 transition" onClick={() => toggleRootCollapsed(rootKey)}>
+                              <TableRow key={rootKey} className="cursor-pointer hover:bg-accent/40 transition" onClick={(e) => {
+                                // If click on expand/collapse button, only toggle
+                                const target = e.target as Element;
+                                if (target === e.currentTarget.querySelector('button') || target?.closest('button')) {
+                                  return;
+                                }
+                                // Otherwise, open transaction dialog with budget_id
+                                const budgetId = item.id || item.Budget?.id;
+                                if (budgetId) {
+                                  openTransactionDialog({ budget_id: budgetId });
+                                }
+                              }}>
                                 <TableCell>
                                   <button
                                     aria-label={isCollapsed ? 'collapse' : 'expand'}
@@ -982,7 +993,7 @@ const Dashboard = () => {
                 <h2 className="text-lg font-semibold">Thống kê dòng tiền theo tháng</h2>
               </div>
               <div className="mb-4">
-                <Filter fields={[{ type: 'text', name: 'year', label: 'Năm' }, { type: 'select', name: 'deparment_id', label: 'Phòng ban', options: departmentOptions }, { type: 'select', name: 'cash_flow_type_id', label: 'Loại dòng tiền', options: cashFlowTypeOptions }]} values={tranStatsByCFMonthFilter as any} onChange={handleFilterChange(setTranStatsByCFMonthFilter)} />
+                <Filter fields={[{ type: 'text', name: 'year', label: 'Năm' }, { type: 'select', name: 'cash_flow_type_id', label: 'Loại dòng tiền', options: cashFlowTypeOptions }]} values={tranStatsByCFMonthFilter as any} onChange={handleFilterChange(setTranStatsByCFMonthFilter)} />
               </div>
               <Card className="border border-border/60 mt-2">
                 <CardContent className="p-4 overflow-y-auto">
@@ -1137,9 +1148,32 @@ const Dashboard = () => {
                             <React.Fragment key={rootKey}>
                               <TableRow
                                 className="cursor-pointer hover:bg-accent/40 transition"
-                                onClick={() => toggleRootCollapsed(rootKey)}
+                                onClick={() => {
+                                  // Always open transaction dialog with budget_type_id and date range
+                                  const currentYear = tranStatsByBudgetMonthFilter.year || new Date().getFullYear();
+                                  const budgetTypeId = tranStatsByBudgetMonthFilter.budget_type_id || root.id;
+
+                                  const filters: any = {};
+                                  if (budgetTypeId) filters.budget_type_id = budgetTypeId;
+                                  filters.start_date = `${currentYear}-01-01`;
+                                  filters.end_date = `${currentYear}-12-31`;
+
+                                  openTransactionDialog(filters);
+                                }}
                                 tabIndex={0}
-                                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { toggleRootCollapsed(rootKey); } }}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    const currentYear = tranStatsByBudgetMonthFilter.year || new Date().getFullYear();
+                                    const budgetTypeId = tranStatsByBudgetMonthFilter.budget_type_id || root.id;
+
+                                    const filters: any = {};
+                                    if (budgetTypeId) filters.budget_type_id = budgetTypeId;
+                                    filters.start_date = `${currentYear}-01-01`;
+                                    filters.end_date = `${currentYear}-12-31`;
+
+                                    openTransactionDialog(filters);
+                                  }
+                                }}
                                 role="button"
                                 aria-label={root.name || `Budget ${rootIdx}`}>
                                 <TableCell>

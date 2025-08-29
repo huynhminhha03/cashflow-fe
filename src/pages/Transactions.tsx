@@ -1296,322 +1296,321 @@ const Transactions = () => {
             Quản lý các giao dịch tài chính trong hệ thống
           </p>
         </div>
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <DialogTrigger asChild>
-            <Button onClick={resetForm}>
-              <Plus className="h-4 w-4 mr-2" />
-              Thêm giao dịch
-            </Button>
-          </DialogTrigger>
-          <div className="ml-3 flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={async () => {
+        <div className="flex items-center gap-2">
+          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <DialogTrigger asChild>
+              <Button onClick={resetForm}>
+                <Plus className="h-4 w-4 mr-2" />
+                Thêm giao dịch
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
+              <form onSubmit={handleSubmit}>
+                <DialogHeader>
+                  <DialogTitle>
+                    {editingTransaction ? 'Sửa giao dịch' : 'Thêm giao dịch mới'}
+                  </DialogTitle>
+                  <DialogDescription>
+                    {editingTransaction
+                      ? 'Cập nhật thông tin giao dịch'
+                      : 'Nhập thông tin để tạo giao dịch mới'}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                  <div className="grid gap-2">
+                    <Label>Loại tiền</Label>
+                    <RadioGroup
+                      value={moneyType}
+                      onValueChange={(value: 'revenue' | 'expense') => setMoneyType(value)}
+                      className="flex space-x-6"
+                    >
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="revenue" id="revenue" />
+                        <Label htmlFor="revenue" className="text-green-600 font-medium">Thu (+)</Label>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="expense" id="expense" />
+                        <Label htmlFor="expense" className="text-red-600 font-medium">Chi (-)</Label>
+                      </div>
+                    </RadioGroup>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="cash_flow_id">Dòng tiền</Label>
+                    <Select value={formData.cash_flow_id} onValueChange={(value) => setFormData({ ...formData, cash_flow_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Chọn dòng tiền" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm dòng tiền..."
+                            value={cashFlowSearch}
+                            onChange={(e) => setCashFlowSearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        {getFilteredCashFlows()
+                          .filter(cf =>
+                            !cashFlowSearch || cf.name.toLowerCase().includes(cashFlowSearch.toLowerCase()) || cf.code.toLowerCase().includes(cashFlowSearch.toLowerCase())
+                          )
+                          .map((cashFlow) => (
+                            <SelectItem key={cashFlow.id} value={cashFlow.id.toString()}>
+                              {cashFlow.name} ({cashFlow.code})
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="budget_id">Ngân sách</Label>
+                    <Select value={formData.budget_id} onValueChange={(value) => setFormData({ ...formData, budget_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Chọn ngân sách" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm ngân sách..."
+                            value={budgetSearch}
+                            onChange={(e) => setBudgetSearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        {filterBudgets(budgetSearch).map((budget) => (
+                          <SelectItem key={budget.id} value={budget.id.toString()}>
+                            {budget.name} ({budget.code})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="suggested_code">Mã đề xuất</Label>
+                    <Input
+                      id="suggested_code"
+                      value={formData.suggested_code}
+                      onChange={(e) => setFormData({ ...formData, suggested_code: e.target.value })}
+                      placeholder="Mã đề xuất"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="partner_info">Đối tác</Label>
+                    <Input
+                      id="partner_info"
+                      value={formData.partner_info}
+                      onChange={(e) => setFormData({ ...formData, partner_info: e.target.value })}
+                      placeholder="Tên đối tác, thông tin liên quan"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="currency_id">Loại tiền</Label>
+                    <Select value={formData.currency_id} onValueChange={(value) => setFormData({ ...formData, currency_id: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Chọn loại tiền" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <div className="px-2 py-1">
+                          <Input
+                            placeholder="Tìm kiếm loại tiền..."
+                            value={currencySearch}
+                            onChange={(e) => setCurrencySearch(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-8"
+                          />
+                        </div>
+                        {currencies.filter(c => c.code.toLowerCase().includes(currencySearch.toLowerCase()) || c.name.toLowerCase().includes(currencySearch.toLowerCase())).map((currency) => (
+                          <SelectItem key={currency.id} value={currency.id.toString()}>
+                            {currency.name} ({currency.code})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="transaction_day">Ngày giao dịch</Label>
+                    <Input
+                      id="transaction_day"
+                      type="date"
+                      value={formData.transaction_day}
+                      onChange={(e) => setFormData({ ...formData, transaction_day: e.target.value })}
+                      required
+                    />
+                  </div>
+                  {/* Conditional fields for currency */}
+                  {(() => {
+                    const selectedCurrency = currencies.find(c => c.id.toString() === formData.currency_id);
+                    if (selectedCurrency && selectedCurrency.code !== 'VND') {
+                      return (
+                        <>
+                          <div className="grid gap-2">
+                            <Label htmlFor="foreign_currency">Số tiền ngoại tệ</Label>
+                            <Input
+                              id="foreign_currency"
+                              type="number"
+                              value={formData.foreign_currency}
+                              onChange={(e) => setFormData({ ...formData, foreign_currency: e.target.value })}
+                              placeholder="Nhập số tiền ngoại tệ"
+                              required
+                            />
+                          </div>
+                          <div className="grid gap-2">
+                            <Label htmlFor="exchange_value">Tỷ giá</Label>
+                            <Input
+                              id="exchange_value"
+                              type="number"
+                              value={formData.exchange_value}
+                              onChange={(e) => setFormData({ ...formData, exchange_value: e.target.value })}
+                              placeholder="Nhập tỷ giá"
+                              required
+                              disabled={isExchangeLocked}
+                              readOnly={isExchangeLocked}
+                            />
+                            {isExchangeLocked && (
+                              <div className="text-xs text-muted-foreground">Tỷ giá lấy từ hệ thống (ghi nhận hôm nay)</div>
+                            )}
+                          </div>
+                        </>
+                      );
+                    } else {
+                      return (
+                        <div className="grid gap-2">
+                          <Label htmlFor="amount">Số tiền (VND)</Label>
+                          <Input
+                            id="amount"
+                            type="number"
+                            value={formData.amount}
+                            onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                            placeholder="Nhập số tiền VND"
+                            required
+                          />
+                        </div>
+                      );
+                    }
+                  })()}
+                  <div className="grid gap-2">
+                    <Label htmlFor="is_paid">Đã thực hiện</Label>
+                    <Select value={formData.is_paid} onValueChange={(value) => setFormData({ ...formData, is_paid: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Trạng thái chi" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="true">Đã thực hiện</SelectItem>
+                        <SelectItem value="false">Chưa thực hiện</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="have_documents">Chứng từ</Label>
+                    <Select value={formData.have_documents} onValueChange={(value) => setFormData({ ...formData, have_documents: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Trạng thái chứng từ" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="true">Đủ chứng từ</SelectItem>
+                        <SelectItem value="false">Thiếu chứng từ</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                </div>
+                <DialogFooter>
+                  <Button type="submit">
+                    {editingTransaction ? 'Cập nhật' : 'Tạo mới'}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+          <Button variant="outline" size="sm" onClick={async () => {
+            try {
+              const { blob, headers } = await TransactionService.ExportExcel();
+              // If backend returned JSON error as blob, try to parse text
+              const contentType = headers.get('content-type') || '';
+              if (contentType.includes('application/json')) {
+                const text = await blob.text();
+                try {
+                  const j = JSON.parse(text);
+                  throw new Error(j.message || 'Lỗi server khi xuất excel');
+                } catch (e: any) {
+                  throw new Error(text || 'Lỗi server khi xuất excel');
+                }
+              }
+              // Otherwise download file
+              const url = window.URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              // Try to get filename from headers
+              const disposition = headers.get('content-disposition') || '';
+              let filename = 'transactions.xlsx';
+              const match = /filename\*=UTF-8''(.+)$/.exec(disposition) || /filename="?([^";]+)"?/.exec(disposition);
+              if (match && match[1]) filename = decodeURIComponent(match[1]);
+              a.download = filename;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              window.URL.revokeObjectURL(url);
+              toast({ title: 'Xuất Excel', description: 'Tệp đã được tải xuống.' });
+            } catch (err: any) {
+              toast({ title: 'Lỗi', description: err?.message || 'Không thể xuất excel', variant: 'destructive' });
+            }
+          }}>
+            Xuất Excel mẫu
+          </Button>
+          <Button variant="outline" size="sm" onClick={async () => {
+            // Open system file picker via hidden input
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.xlsx,.xls';
+            input.onchange = async () => {
+              const file = input.files && input.files[0];
+              if (!file) return;
               try {
-                const { blob, headers } = await TransactionService.ExportExcel();
-                // If backend returned JSON error as blob, try to parse text
+                const { blob, headers } = await TransactionService.ImportExcel(file);
                 const contentType = headers.get('content-type') || '';
                 if (contentType.includes('application/json')) {
                   const text = await blob.text();
                   try {
                     const j = JSON.parse(text);
-                    throw new Error(j.message || 'Lỗi server khi xuất excel');
-                  } catch (e: any) {
-                    throw new Error(text || 'Lỗi server khi xuất excel');
-                  }
-                }
-                // Otherwise download file
-                const url = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                // Try to get filename from headers
-                const disposition = headers.get('content-disposition') || '';
-                let filename = 'transactions.xlsx';
-                const match = /filename\*=UTF-8''(.+)$/.exec(disposition) || /filename="?([^";]+)"?/.exec(disposition);
-                if (match && match[1]) filename = decodeURIComponent(match[1]);
-                a.download = filename;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                window.URL.revokeObjectURL(url);
-                toast({ title: 'Xuất Excel', description: 'Tệp đã được tải xuống.' });
-              } catch (err: any) {
-                toast({ title: 'Lỗi', description: err?.message || 'Không thể xuất excel', variant: 'destructive' });
-              }
-            }}>
-              Xuất Excel
-            </Button>
-            <Button variant="outline" size="sm" onClick={async () => {
-              // Open system file picker via hidden input
-              const input = document.createElement('input');
-              input.type = 'file';
-              input.accept = '.xlsx,.xls';
-              input.onchange = async () => {
-                const file = input.files && input.files[0];
-                if (!file) return;
-                try {
-                  const { blob, headers } = await TransactionService.ImportExcel(file);
-                  const contentType = headers.get('content-type') || '';
-                  if (contentType.includes('application/json')) {
-                    const text = await blob.text();
-                    try {
-                      const j = JSON.parse(text);
-                      if (j.success) {
-                        toast({ title: 'Nhập Excel', description: j.message || 'Nhập dữ liệu thành công.' });
-                        fetchTransactions();
-                      } else {
-                        throw new Error(j.message || 'Lỗi khi nhập excel');
-                      }
-                    } catch (e: any) {
-                      throw new Error(text || 'Lỗi khi nhập excel');
+                    if (j.success) {
+                      toast({ title: 'Nhập Excel', description: j.message || 'Nhập dữ liệu thành công.' });
+                      fetchTransactions();
+                    } else {
+                      throw new Error(j.message || 'Lỗi khi nhập excel');
                     }
-                  } else {
-                    // If backend returned a file (e.g., report), download it
-                    const url = window.URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    const disposition = headers.get('content-disposition') || '';
-                    let filename = 'import-result.xlsx';
-                    const match = /filename\*=UTF-8''(.+)$/.exec(disposition) || /filename="?([^";]+)"?/.exec(disposition);
-                    if (match && match[1]) filename = decodeURIComponent(match[1]);
-                    a.download = filename;
-                    document.body.appendChild(a);
-                    a.click();
-                    a.remove();
-                    window.URL.revokeObjectURL(url);
-                    toast({ title: 'Nhập Excel', description: 'Tệp kết quả đã được tải xuống.' });
+                  } catch (e: any) {
+                    throw new Error(text || 'Lỗi khi nhập excel');
                   }
-                } catch (err: any) {
-                  toast({ title: 'Lỗi', description: err?.message || 'Không thể nhập excel', variant: 'destructive' });
+                } else {
+                  // If backend returned a file (e.g., report), download it
+                  const url = window.URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  const disposition = headers.get('content-disposition') || '';
+                  let filename = 'import-result.xlsx';
+                  const match = /filename\*=UTF-8''(.+)$/.exec(disposition) || /filename="?([^";]+)"?/.exec(disposition);
+                  if (match && match[1]) filename = decodeURIComponent(match[1]);
+                  a.download = filename;
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                  window.URL.revokeObjectURL(url);
+                  toast({ title: 'Nhập Excel', description: 'Tệp kết quả đã được tải xuống.' });
                 }
-              };
-              input.click();
-            }}>
-              Nhập Excel
-            </Button>
-
-          </div>
-          <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
-            <form onSubmit={handleSubmit}>
-              <DialogHeader>
-                <DialogTitle>
-                  {editingTransaction ? 'Sửa giao dịch' : 'Thêm giao dịch mới'}
-                </DialogTitle>
-                <DialogDescription>
-                  {editingTransaction
-                    ? 'Cập nhật thông tin giao dịch'
-                    : 'Nhập thông tin để tạo giao dịch mới'}
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label>Loại tiền</Label>
-                  <RadioGroup
-                    value={moneyType}
-                    onValueChange={(value: 'revenue' | 'expense') => setMoneyType(value)}
-                    className="flex space-x-6"
-                  >
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="revenue" id="revenue" />
-                      <Label htmlFor="revenue" className="text-green-600 font-medium">Thu (+)</Label>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="expense" id="expense" />
-                      <Label htmlFor="expense" className="text-red-600 font-medium">Chi (-)</Label>
-                    </div>
-                  </RadioGroup>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="cash_flow_id">Dòng tiền</Label>
-                  <Select value={formData.cash_flow_id} onValueChange={(value) => setFormData({ ...formData, cash_flow_id: value })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Chọn dòng tiền" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <div className="px-2 py-1">
-                        <Input
-                          placeholder="Tìm kiếm dòng tiền..."
-                          value={cashFlowSearch}
-                          onChange={(e) => setCashFlowSearch(e.target.value)}
-                          onKeyDown={(e) => e.stopPropagation()}
-                          onClick={(e) => e.stopPropagation()}
-                          className="h-8"
-                        />
-                      </div>
-                      {getFilteredCashFlows()
-                        .filter(cf =>
-                          !cashFlowSearch || cf.name.toLowerCase().includes(cashFlowSearch.toLowerCase()) || cf.code.toLowerCase().includes(cashFlowSearch.toLowerCase())
-                        )
-                        .map((cashFlow) => (
-                          <SelectItem key={cashFlow.id} value={cashFlow.id.toString()}>
-                            {cashFlow.name} ({cashFlow.code})
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="budget_id">Ngân sách</Label>
-                  <Select value={formData.budget_id} onValueChange={(value) => setFormData({ ...formData, budget_id: value })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Chọn ngân sách" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <div className="px-2 py-1">
-                        <Input
-                          placeholder="Tìm kiếm ngân sách..."
-                          value={budgetSearch}
-                          onChange={(e) => setBudgetSearch(e.target.value)}
-                          onKeyDown={(e) => e.stopPropagation()}
-                          onClick={(e) => e.stopPropagation()}
-                          className="h-8"
-                        />
-                      </div>
-                      {filterBudgets(budgetSearch).map((budget) => (
-                        <SelectItem key={budget.id} value={budget.id.toString()}>
-                          {budget.name} ({budget.code})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="grid gap-2">
-                  <Label htmlFor="suggested_code">Mã đề xuất</Label>
-                  <Input
-                    id="suggested_code"
-                    value={formData.suggested_code}
-                    onChange={(e) => setFormData({ ...formData, suggested_code: e.target.value })}
-                    placeholder="Mã đề xuất"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="partner_info">Đối tác</Label>
-                  <Input
-                    id="partner_info"
-                    value={formData.partner_info}
-                    onChange={(e) => setFormData({ ...formData, partner_info: e.target.value })}
-                    placeholder="Tên đối tác, thông tin liên quan"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="currency_id">Loại tiền</Label>
-                  <Select value={formData.currency_id} onValueChange={(value) => setFormData({ ...formData, currency_id: value })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Chọn loại tiền" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <div className="px-2 py-1">
-                        <Input
-                          placeholder="Tìm kiếm loại tiền..."
-                          value={currencySearch}
-                          onChange={(e) => setCurrencySearch(e.target.value)}
-                          onKeyDown={(e) => e.stopPropagation()}
-                          onClick={(e) => e.stopPropagation()}
-                          className="h-8"
-                        />
-                      </div>
-                      {currencies.filter(c => c.code.toLowerCase().includes(currencySearch.toLowerCase()) || c.name.toLowerCase().includes(currencySearch.toLowerCase())).map((currency) => (
-                        <SelectItem key={currency.id} value={currency.id.toString()}>
-                          {currency.name} ({currency.code})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="transaction_day">Ngày giao dịch</Label>
-                  <Input
-                    id="transaction_day"
-                    type="date"
-                    value={formData.transaction_day}
-                    onChange={(e) => setFormData({ ...formData, transaction_day: e.target.value })}
-                    required
-                  />
-                </div>
-                {/* Conditional fields for currency */}
-                {(() => {
-                  const selectedCurrency = currencies.find(c => c.id.toString() === formData.currency_id);
-                  if (selectedCurrency && selectedCurrency.code !== 'VND') {
-                    return (
-                      <>
-                        <div className="grid gap-2">
-                          <Label htmlFor="foreign_currency">Số tiền ngoại tệ</Label>
-                          <Input
-                            id="foreign_currency"
-                            type="number"
-                            value={formData.foreign_currency}
-                            onChange={(e) => setFormData({ ...formData, foreign_currency: e.target.value })}
-                            placeholder="Nhập số tiền ngoại tệ"
-                            required
-                          />
-                        </div>
-                        <div className="grid gap-2">
-                          <Label htmlFor="exchange_value">Tỷ giá</Label>
-                          <Input
-                            id="exchange_value"
-                            type="number"
-                            value={formData.exchange_value}
-                            onChange={(e) => setFormData({ ...formData, exchange_value: e.target.value })}
-                            placeholder="Nhập tỷ giá"
-                            required
-                            disabled={isExchangeLocked}
-                            readOnly={isExchangeLocked}
-                          />
-                          {isExchangeLocked && (
-                            <div className="text-xs text-muted-foreground">Tỷ giá lấy từ hệ thống (ghi nhận hôm nay)</div>
-                          )}
-                        </div>
-                      </>
-                    );
-                  } else {
-                    return (
-                      <div className="grid gap-2">
-                        <Label htmlFor="amount">Số tiền (VND)</Label>
-                        <Input
-                          id="amount"
-                          type="number"
-                          value={formData.amount}
-                          onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                          placeholder="Nhập số tiền VND"
-                          required
-                        />
-                      </div>
-                    );
-                  }
-                })()}
-                <div className="grid gap-2">
-                  <Label htmlFor="is_paid">Đã thực hiện</Label>
-                  <Select value={formData.is_paid} onValueChange={(value) => setFormData({ ...formData, is_paid: value })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Trạng thái chi" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="true">Đã thực hiện</SelectItem>
-                      <SelectItem value="false">Chưa thực hiện</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="have_documents">Chứng từ</Label>
-                  <Select value={formData.have_documents} onValueChange={(value) => setFormData({ ...formData, have_documents: value })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Trạng thái chứng từ" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="true">Đủ chứng từ</SelectItem>
-                      <SelectItem value="false">Thiếu chứng từ</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-              </div>
-              <DialogFooter>
-                <Button type="submit">
-                  {editingTransaction ? 'Cập nhật' : 'Tạo mới'}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+              } catch (err: any) {
+                toast({ title: 'Lỗi', description: err?.message || 'Không thể nhập excel', variant: 'destructive' });
+              }
+            };
+            input.click();
+          }}>
+            Nhập Excel
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}
