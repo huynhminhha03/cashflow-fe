@@ -968,7 +968,7 @@ const Dashboard = () => {
                                     tabIndex={0}
                                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { openTransactionDialog({ budget_id: b.id }); } }}
                                   >
-                                    <TableCell className="pl-8">{b.name || b.code || `#${b.id ?? bi}`}</TableCell>
+                                    <TableCell className="pl-8">• {b.name || b.code || `#${b.id ?? bi}`}</TableCell>
                                     <TableCell className="text-right text-orange-600">{formatCurrency(b.totalAmount ?? 0)}</TableCell>
                                     <TableCell className="text-right">{b.transactionCount ?? 0}</TableCell>
                                   </TableRow>
@@ -1031,9 +1031,32 @@ const Dashboard = () => {
                             <React.Fragment key={rootKey}>
                               <TableRow
                                 className="cursor-pointer hover:bg-accent/40 transition"
-                                onClick={() => toggleRootCollapsed(rootKey)}
+                                onClick={() => {
+                                  // Always open transaction dialog with cash_flow_type_id and date range
+                                  const currentYear = tranStatsByCFMonthFilter.year || new Date().getFullYear();
+                                  const cashFlowTypeId = tranStatsByCFMonthFilter.cash_flow_type_id || root.id;
+
+                                  const filters: any = {};
+                                  if (cashFlowTypeId) filters.cash_flow_type_id = cashFlowTypeId;
+                                  filters.start_date = `${currentYear}-01-01`;
+                                  filters.end_date = `${currentYear}-12-31`;
+
+                                  openTransactionDialog(filters);
+                                }}
                                 tabIndex={0}
-                                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { toggleRootCollapsed(rootKey); } }}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    const currentYear = tranStatsByCFMonthFilter.year || new Date().getFullYear();
+                                    const cashFlowTypeId = tranStatsByCFMonthFilter.cash_flow_type_id || root.id;
+
+                                    const filters: any = {};
+                                    if (cashFlowTypeId) filters.cash_flow_type_id = cashFlowTypeId;
+                                    filters.start_date = `${currentYear}-01-01`;
+                                    filters.end_date = `${currentYear}-12-31`;
+
+                                    openTransactionDialog(filters);
+                                  }
+                                }}
                                 role="button"
                                 aria-label={root.name || root.code || `CF ${rootIdx}`}>
                                 <TableCell>
@@ -1078,7 +1101,7 @@ const Dashboard = () => {
                                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { openTransactionDialog({ cash_flow_type_id: child.id }); } }}
                                     role="button"
                                     aria-label={child.name}>
-                                    <TableCell className="pl-8 font-normal">{child.name || `#${child.id ?? ci}`}</TableCell>
+                                    <TableCell className="pl-8 font-normal">• {child.name || `#${child.id ?? ci}`}</TableCell>
                                     <TableCell>{child.code || '-'}</TableCell>
                                     <TableCell>{child.departmentName || child.department || '-'}</TableCell>
                                     {Array.from({ length: 12 }).map((_, mi) => {
@@ -1215,7 +1238,7 @@ const Dashboard = () => {
                                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { openTransactionDialog({ budget_id: child.id }); } }}
                                     role="button"
                                     aria-label={child.name}>
-                                    <TableCell className="pl-8 font-normal">{child.name || `#${child.id ?? ci}`}</TableCell>
+                                    <TableCell className="pl-8 font-normal">• {child.name || `#${child.id ?? ci}`}</TableCell>
                                     <TableCell>{child.code || '-'}</TableCell>
                                     {Array.from({ length: 12 }).map((_, mi) => {
                                       const mIdx = mi + 1;

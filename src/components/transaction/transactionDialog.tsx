@@ -227,6 +227,7 @@ const TransactionDialog = ({ trigger, open: openProp, onOpenChange, initialFilte
             console.log('Current filters:', filters);
             console.log('Current search:', search);
             console.log('Current page:', page);
+            console.log('Current itemsPerPage:', itemsPerPage);
 
             setLoading(true);
             const params: any = {
@@ -235,9 +236,11 @@ const TransactionDialog = ({ trigger, open: openProp, onOpenChange, initialFilte
                 search: search || undefined,
             };
 
+            console.log('Base params before filters:', params);
+
             // Add filters to params
             Object.entries(filters).forEach(([key, value]) => {
-                if (value && value !== 'all' && value !== '') {
+                if (value && value !== 'all' && value !== '' && key !== 'limit') { // Skip 'limit' field to avoid conflict with pagination limit
                     if (key.includes('_id') || key === 'period_id') {
                         params[key] = parseInt(String(value));
                     } else if (key === 'is_paid' || key === 'have_documents' || key === 'is_revenue') {
@@ -252,13 +255,16 @@ const TransactionDialog = ({ trigger, open: openProp, onOpenChange, initialFilte
             });
 
             console.log('Final API params:', params);
+            console.log('*** LIMIT PARAMETER IS:', params.limit, typeof params.limit);
 
             const response = await TransactionService.getAll(params);
             console.log('API Response:', response);
 
             if (response.success) {
                 const transactionData = response.data.transactions || response.data.transaction;
-                setTransactions(Array.isArray(transactionData) ? transactionData : []);
+                const transactionArray = Array.isArray(transactionData) ? transactionData : [];
+                console.log('Number of transactions returned:', transactionArray.length);
+                setTransactions(transactionArray);
 
                 if ('totalAmount' in response.data && typeof response.data.totalAmount === 'number') {
                     setTotalAmount(response.data.totalAmount);
@@ -296,6 +302,13 @@ const TransactionDialog = ({ trigger, open: openProp, onOpenChange, initialFilte
             fetchTransactions();
         }
     }, [openDialog, filters, search, page, itemsPerPage]);
+
+    // Update totalPages when itemsPerPage changes
+    useEffect(() => {
+        if (total > 0) {
+            setTotalPages(Math.ceil(total / itemsPerPage));
+        }
+    }, [total, itemsPerPage]);
 
     // Fetch reference data once
     useEffect(() => {
@@ -388,7 +401,7 @@ const TransactionDialog = ({ trigger, open: openProp, onOpenChange, initialFilte
 
                     {/* Total amount */}
                     <div className="flex items-center justify-between w-full">
-                        {totalAmount  && (
+                        {totalAmount && (
                             <div className="p-3 bg-green-50 rounded-lg">
                                 <p className="text-sm font-medium text-green-800">
                                     Tổng tiền: {formatCurrency(totalAmount)}
@@ -476,52 +489,69 @@ const TransactionDialog = ({ trigger, open: openProp, onOpenChange, initialFilte
                     </div>
 
                     {/* Pagination */}
-                    {totalPages > 1 && (
-                        <Pagination>
-                            <PaginationContent>
-                                <PaginationItem>
-                                    <PaginationPrevious
-                                        href="#"
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            if (page > 1) handlePageChange(page - 1);
-                                        }}
-                                        className={page <= 1 ? 'pointer-events-none opacity-50' : ''}
-                                    />
-                                </PaginationItem>
+                    <div className="flex flex-col items-center gap-3">
+                        <div className="flex items-center gap-2">
+                            <span className="text-sm text-muted-foreground">Số giao dịch hiển thị:</span>
+                            <Input
+                                className="w-20"
+                                value={String(itemsPerPage)}
+                                onChange={(e) => {
+                                    const raw = e.target.value.replace(/[^0-9]/g, '');
+                                    const newLimit = raw === '' ? 10 : parseInt(raw);
+                                    setItemsPerPage(newLimit);
+                                    setPage(1); // Reset to page 1 when changing limit
+                                }}
+                                inputMode="numeric"
+                            />
+                        </div>
 
-                                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                                    const pageNum = Math.max(1, page - 2) + i;
-                                    if (pageNum > totalPages) return null;
-                                    return (
-                                        <PaginationItem key={pageNum}>
-                                            <PaginationLink
-                                                href="#"
-                                                onClick={(e) => {
-                                                    e.preventDefault();
-                                                    handlePageChange(pageNum);
-                                                }}
-                                                isActive={pageNum === page}
-                                            >
-                                                {pageNum}
-                                            </PaginationLink>
-                                        </PaginationItem>
-                                    );
-                                })}
+                        {totalPages > 1 && (
+                            <Pagination>
+                                <PaginationContent>
+                                    <PaginationItem>
+                                        <PaginationPrevious
+                                            href="#"
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                if (page > 1) handlePageChange(page - 1);
+                                            }}
+                                            className={page <= 1 ? 'pointer-events-none opacity-50' : ''}
+                                        />
+                                    </PaginationItem>
 
-                                <PaginationItem>
-                                    <PaginationNext
-                                        href="#"
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            if (page < totalPages) handlePageChange(page + 1);
-                                        }}
-                                        className={page >= totalPages ? 'pointer-events-none opacity-50' : ''}
-                                    />
-                                </PaginationItem>
-                            </PaginationContent>
-                        </Pagination>
-                    )}
+                                    {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                                        const pageNum = Math.max(1, page - 2) + i;
+                                        if (pageNum > totalPages) return null;
+                                        return (
+                                            <PaginationItem key={pageNum}>
+                                                <PaginationLink
+                                                    href="#"
+                                                    onClick={(e) => {
+                                                        e.preventDefault();
+                                                        handlePageChange(pageNum);
+                                                    }}
+                                                    isActive={pageNum === page}
+                                                >
+                                                    {pageNum}
+                                                </PaginationLink>
+                                            </PaginationItem>
+                                        );
+                                    })}
+
+                                    <PaginationItem>
+                                        <PaginationNext
+                                            href="#"
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                if (page < totalPages) handlePageChange(page + 1);
+                                            }}
+                                            className={page >= totalPages ? 'pointer-events-none opacity-50' : ''}
+                                        />
+                                    </PaginationItem>
+                                </PaginationContent>
+                            </Pagination>
+                        )}
+                    </div>
 
                     {/* Summary */}
                     <div className="text-sm text-muted-foreground text-center">
