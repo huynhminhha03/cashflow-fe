@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, DollarSign, Building2, FileText, Wallet, ChevronDown, ChevronRight } from 'lucide-react';
+import { Loader2, DollarSign, Building2, FileText, Wallet, ChevronDown, ChevronRight, Edit } from 'lucide-react';
 import { useTranslation } from '@/locales';
 import { DashboardService, DepartmentService, BudgetTypeService, CashFlowTypeService, type DashboardOverview, type Department, type BudgetType, type CashFlowType, type TrendData } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
@@ -18,6 +18,25 @@ import TransactionDialog from '@/components/transaction/transactionDialog';
 import { DragDropContext, Droppable, Draggable, DropResult } from 'react-beautiful-dnd';
 
 const Dashboard = () => {
+  // Modal đổi tên tab
+  const [renameModalOpen, setRenameModalOpen] = React.useState(false);
+  const [renameTabKey, setRenameTabKey] = React.useState(null);
+  const [renameValue, setRenameValue] = React.useState("");
+
+  const handleRenameTab = (tab) => {
+    setRenameTabKey(tab.key);
+    setRenameValue(tab.label);
+    setRenameModalOpen(true);
+  };
+
+  const handleRenameConfirm = () => {
+    if (renameTabKey && renameValue.trim()) {
+      editTabLabel(renameTabKey, renameValue.trim());
+    }
+    setRenameModalOpen(false);
+    setRenameTabKey(null);
+    setRenameValue("");
+  };
   const { t } = useTranslation();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -598,18 +617,26 @@ const Dashboard = () => {
     },
   ] : [];
 
-  const tabList = [
-    { key: 'trend', label: 'Xu hướng giao dịch trong tháng' },
+  // Tab list cho phép chỉnh sửa
+  const [tabList, setTabList] = useState([
     { key: 'cashflow', label: 'Thống kê dòng tiền theo loại' },
-    { key: 'departments', label: 'Phòng ban nổi bật' },
-    { key: 'budget', label: 'Hiệu suất sử dụng ngân sách' },
     { key: 'statsByCL', label: 'Thống kê giao dịch theo dòng tiền' },
-    { key: 'statsByBudget', label: 'Thống kê giao dịch theo ngân sách' },
     { key: 'statsByCFMonth', label: 'Thống kê dòng tiền theo tháng' },
+    { key: 'budget', label: 'Hiệu suất sử dụng ngân sách' },
+    { key: 'statsByBudget', label: 'Thống kê giao dịch theo ngân sách' },
     { key: 'statsByBudgetMonth', label: 'Thống kê ngân sách theo tháng' },
+  ]);
 
-  ];
-  const [activeTab, setActiveTab] = useState('trend');
+  const [activeTab, setActiveTab] = useState('cashflow');
+
+  // Hàm chỉnh sửa tên tab
+  const editTabLabel = (key: string, newLabel: string) => {
+    setTabList(prev =>
+      prev.map(tab =>
+        tab.key === key ? { ...tab, label: newLabel } : tab
+      )
+    );
+  };
 
   // Derived pagination values (placed after state declarations)
   const totalCfStatsPages = Math.ceil(cashFlowStats.length / cfStatsPageSize);
@@ -780,16 +807,29 @@ const Dashboard = () => {
           {/* Scrollable tab list wrapper: limits width to container and enables horizontal scroll when tabs overflow */}
           <div className="w-full overflow-x-auto">
             <TabsList className="inline-flex gap-2 min-w-max px-1">
-              {tabList.map(tab => (
-                <TabsTrigger
-                  key={tab.key}
-                  value={tab.key}
-                  className="px-4 py-2 rounded-md data-[state=active]:bg-primary data-[state=active]:text-white whitespace-nowrap"
+            {tabList.map(tab => (
+              <TabsTrigger
+                key={tab.key}
+                value={tab.key}
+                className="px-4 py-2 rounded-md data-[state=active]:bg-primary data-[state=active]:text-white whitespace-nowrap flex items-center gap-2"
+              >
+                {tab.label}
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-6 w-6 ml-1 border-gray-300 text-gray-700 bg-white shadow-sm"
+                  onClick={e => {
+                    e.stopPropagation();
+                    handleRenameTab(tab);
+                  }}
+                  aria-label="Sửa tab"
                 >
-                  {tab.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+                  <Edit className="h-4 w-4" />
+                </Button>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
           </div>
           <TabsContent value="trend">
             <section className="mb-8">
@@ -1772,6 +1812,32 @@ const Dashboard = () => {
             </section>
           </TabsContent>
         </Tabs>
+        {/* Modal đổi tên tab */}
+        {renameModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-30">
+            <div className="bg-white rounded-lg shadow-lg p-6 min-w-[320px]">
+              <h3 className="text-lg font-semibold mb-2">Nhập tên mới</h3>
+              <input
+                className="border rounded px-3 py-2 w-full mb-3"
+                value={renameValue}
+                onChange={e => setRenameValue(e.target.value)}
+                placeholder="Nhập tên mới cho tab"
+                autoFocus
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  className="px-4 py-2 rounded bg-gray-200 hover:bg-gray-300"
+                  onClick={() => setRenameModalOpen(false)}
+                >Hủy</button>
+                <button
+                  className="px-4 py-2 rounded bg-primary text-white hover:bg-primary/80"
+                  onClick={handleRenameConfirm}
+                  disabled={!renameValue.trim()}
+                >Lưu</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Transaction Dialog */}

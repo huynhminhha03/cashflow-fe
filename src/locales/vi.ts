@@ -58,11 +58,11 @@ export const vi = {
     // Dashboard
     'dashboard.title': 'Tổng quan Hệ thống',
     'dashboard.subtitle': 'Tổng quan về tình hình tài chính của công ty',
-    'dashboard.totalRevenue': 'Tổng doanh thu',
+    'dashboard.totalRevenue': 'Tổng giá trị giao dịch',
     'dashboard.totalValueDescription': 'Tổng doanh thu trong hệ thống',
     'dashboard.totalExpense': 'Tổng chi phí',
     'dashboard.netProfit': 'Lợi nhuận ròng',
-    'dashboard.totalTransactions': 'Tổng giao dịch',
+    'dashboard.totalTransactions': 'Tổng số giao dịch',
     'dashboard.transactionsDescription': 'Tổng số giao dịch trong hệ thống',
     'dashboard.monthlyTrend': 'Xu hướng theo tháng',
     'dashboard.recentTransactions': 'Giao dịch gần đây',
