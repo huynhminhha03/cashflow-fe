@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Edit, Trash2, TrendingUp, Filter } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, TrendingUp, Filter, ChevronUp, ChevronDown } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -46,6 +46,7 @@ import {
   type CashFlowType 
 } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { useInlineEdit } from '@/hooks/useInlineEdit';
 
 const CashFlows = () => {
   const [cashFlows, setCashFlows] = useState<CashFlow[]>([]);
@@ -59,12 +60,18 @@ const CashFlows = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingCashFlow, setEditingCashFlow] = useState<CashFlow | null>(null);
+  const [sortColumn, setSortColumn] = useState<string>('name');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [filters, setFilters] = useState({
     deparment_id: '',
     cash_flow_type_id: '',
   });
   const [departmentSearch, setDepartmentSearch] = useState('');
   const [cashFlowTypeSearch, setCashFlowTypeSearch] = useState('');
+  const [dialogDepartmentSearch, setDialogDepartmentSearch] = useState('');
+  const [dialogCashFlowTypeSearch, setDialogCashFlowTypeSearch] = useState('');
+  const [inlineDepartmentSearch, setInlineDepartmentSearch] = useState('');
+  const [inlineCashFlowTypeSearch, setInlineCashFlowTypeSearch] = useState('');
   const [formData, setFormData] = useState({
     name: '',
     code: '',
@@ -73,14 +80,31 @@ const CashFlows = () => {
   });
   const { toast } = useToast();
 
+  // Initialize inline editing hook
+  const inlineEdit = useInlineEdit<CashFlow>({
+    onUpdate: async (id, data) => {
+      const response = await CashFlowService.update(id, data);
+      if (response.success) {
+        // Update local state
+        const updated = ((response.data as any)?.cashFlow || (response.data as any)?.cashFlows) || data;
+        setCashFlows((prev) => prev.map((cf) => (cf.id === id ? { ...cf, ...(updated as any) } : cf)));
+      }
+      return response;
+    },
+  });
+
   const fetchCashFlows = async () => {
     try {
       setLoading(true);
       const params: any = {
         page,
-        limit: itemsPerPage,
+        limit: itemsPerPage === 0 ? undefined : itemsPerPage, // Khi itemsPerPage = 0, không gửi limit để lấy tất cả
         search: search || undefined,
       };
+
+      // Add sort parameters
+      params.sortBy = sortColumn;
+      params.sortOrder = sortDirection;
 
       // Add filters
       if (filters.deparment_id) params.deparment_id = parseInt(filters.deparment_id);
@@ -100,7 +124,10 @@ const CashFlows = () => {
             setTotalPages(pagination.totalPages);
           }
           if ('itemsPerPage' in pagination) {
-            setItemsPerPage(pagination.itemsPerPage);
+            // Nếu đang ở chế độ "Tất cả", giữ nguyên itemsPerPage = 0
+            if (itemsPerPage !== 0) {
+              setItemsPerPage(pagination.itemsPerPage);
+            }
           }
         }
       }
@@ -158,16 +185,57 @@ const CashFlows = () => {
     return () => clearTimeout(timer);
   }, [search]);
 
-  // Fetch cash flows when page or filters change
+  // Fetch cash flows when page, filters, or itemsPerPage change
   useEffect(() => {
     fetchCashFlows();
-  }, [page, filters]);
+  }, [page, filters, itemsPerPage]);
+
+  // Fetch cash flows when itemsPerPage changes
+  useEffect(() => {
+    if (page !== 1) {
+      setPage(1);
+    }
+    fetchCashFlows();
+  }, [itemsPerPage]);
+
+  // Refetch when sort changes
+  useEffect(() => {
+    fetchCashFlows();
+  }, [sortColumn, sortDirection]);
+
+  const handleSort = (column: string) => {
+    if (sortColumn === column) {
+      // Toggle direction if same column
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      // Set new column with asc direction
+      setSortColumn(column);
+      setSortDirection('asc');
+    }
+  };
+
+  const getSortIcon = (column: string) => {
+    if (sortColumn !== column) {
+      return <ChevronUp className="h-4 w-4 opacity-30" />;
+    }
+    return sortDirection === 'asc' ? 
+      <ChevronUp className="h-4 w-4" /> : 
+      <ChevronDown className="h-4 w-4" />;
+  };
 
   // Fetch reference data chỉ 1 lần khi component mount
   useEffect(() => {
     fetchDepartments();
     fetchCashFlowTypes();
   }, []);
+
+  // Reset inline search when starting inline edit
+  useEffect(() => {
+    if (inlineEdit.editingRowId) {
+      setInlineDepartmentSearch('');
+      setInlineCashFlowTypeSearch('');
+    }
+  }, [inlineEdit.editingRowId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -247,6 +315,7 @@ const CashFlows = () => {
     }
   };
 
+  // Inline editing handlers (double-click to edit)
   const resetForm = () => {
     setEditingCashFlow(null);
     setFormData({
@@ -255,6 +324,8 @@ const CashFlows = () => {
       deparment_id: '',
       cash_flow_type_id: '',
     });
+    setDialogDepartmentSearch('');
+    setDialogCashFlowTypeSearch('');
   };
 
   const clearFilters = () => {
@@ -413,7 +484,17 @@ const CashFlows = () => {
                       <SelectValue placeholder="Chọn phòng ban" />
                     </SelectTrigger>
                     <SelectContent>
-                      {departments.map((dept) => (
+                      <div className="p-2">
+                        <Input
+                          placeholder="Tìm kiếm phòng ban..."
+                          value={dialogDepartmentSearch}
+                          onChange={(e) => setDialogDepartmentSearch(e.target.value)}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="mb-2"
+                        />
+                      </div>
+                      {filterDepartments(departments, dialogDepartmentSearch).map((dept) => (
                         <SelectItem key={dept.id} value={dept.id.toString()}>
                           {dept.name}
                         </SelectItem>
@@ -428,7 +509,17 @@ const CashFlows = () => {
                       <SelectValue placeholder="Chọn loại dòng tiền" />
                     </SelectTrigger>
                     <SelectContent>
-                      {cashFlowTypes.map((type) => (
+                      <div className="p-2">
+                        <Input
+                          placeholder="Tìm kiếm loại dòng tiền..."
+                          value={dialogCashFlowTypeSearch}
+                          onChange={(e) => setDialogCashFlowTypeSearch(e.target.value)}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="mb-2"
+                        />
+                      </div>
+                      {filterCashFlowTypes(cashFlowTypes, dialogCashFlowTypeSearch).map((type) => (
                         <SelectItem key={type.id} value={type.id.toString()}>
                           {type.name} ({type.code})
                         </SelectItem>
@@ -560,11 +651,51 @@ const CashFlows = () => {
                   </colgroup>
                   <TableHeader className="bg-background shadow-sm">
                     <TableRow>
-                      <TableHead className="min-w-[150px]">Tên dòng tiền</TableHead>
-                      <TableHead className="min-w-[120px]">Mã dòng tiền</TableHead>
-                      <TableHead className="min-w-[120px]">Phòng ban</TableHead>
-                      <TableHead className="min-w-[150px]">Loại dòng tiền</TableHead>
-                      <TableHead className="min-w-[120px]">Ngày tạo</TableHead>
+                      <TableHead 
+                        className="min-w-[150px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('name')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Tên dòng tiền
+                          {getSortIcon('name')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('code')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Mã dòng tiền
+                          {getSortIcon('code')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('deparment_id')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Phòng ban
+                          {getSortIcon('deparment_id')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[150px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('cash_flow_type_id')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Loại dòng tiền
+                          {getSortIcon('cash_flow_type_id')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('createdAt')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Ngày tạo
+                          {getSortIcon('createdAt')}
+                        </div>
+                      </TableHead>
                       <TableHead className="min-w-[120px] text-right">Thao tác</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -591,36 +722,119 @@ const CashFlows = () => {
                   </TableRow>
                 ) : (
                   cashFlows.map((cashFlow) => (
-                    <TableRow key={cashFlow.id}>
-                      <TableCell className="font-medium">{cashFlow.name}</TableCell>
-                      <TableCell>{cashFlow.code}</TableCell>
-                      <TableCell>{cashFlow.Department?.name || 'N/A'}</TableCell>
+                    <TableRow key={cashFlow.id} onDoubleClick={() => inlineEdit.startInlineEdit(cashFlow)}>
+                      <TableCell className="font-medium">
+                        {inlineEdit.editingRowId === cashFlow.id ? (
+                          <Input
+                            value={(inlineEdit.getRowEdits(cashFlow.id) as any).name ?? cashFlow.name}
+                            onChange={(e) => inlineEdit.updateInlineEdit(cashFlow.id, 'name' as keyof CashFlow, e.target.value)}
+                          />
+                        ) : (
+                          cashFlow.name
+                        )}
+                      </TableCell>
                       <TableCell>
-                        <div>
-                          <div className="font-medium">{cashFlow.CashFlowType?.name || 'N/A'}</div>
-                          <div className="text-sm text-muted-foreground">{cashFlow.CashFlowType?.code}</div>
-                        </div>
+                        {inlineEdit.editingRowId === cashFlow.id ? (
+                          <Input
+                            value={(inlineEdit.getRowEdits(cashFlow.id) as any).code ?? cashFlow.code}
+                            onChange={(e) => inlineEdit.updateInlineEdit(cashFlow.id, 'code' as keyof CashFlow, e.target.value)}
+                          />
+                        ) : (
+                          cashFlow.code
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {inlineEdit.editingRowId === cashFlow.id ? (
+                          <Select
+                            value={(inlineEdit.getRowEdits(cashFlow.id) as any).deparment_id?.toString() ?? cashFlow.deparment_id.toString()}
+                            onValueChange={(value) => inlineEdit.updateInlineEdit(cashFlow.id, 'deparment_id' as keyof CashFlow, parseInt(value))}
+                          >
+                            <SelectTrigger className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <div className="p-2">
+                                <Input
+                                  placeholder="Tìm kiếm phòng ban..."
+                                  value={inlineDepartmentSearch}
+                                  onChange={(e) => setInlineDepartmentSearch(e.target.value)}
+                                  onKeyDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="mb-2"
+                                />
+                              </div>
+                              {filterDepartments(departments, inlineDepartmentSearch).map((dept) => (
+                                <SelectItem key={dept.id} value={dept.id.toString()}>
+                                  {dept.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          cashFlow.Department?.name || 'N/A'
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {inlineEdit.editingRowId === cashFlow.id ? (
+                          <Select
+                            value={(inlineEdit.getRowEdits(cashFlow.id) as any).cash_flow_type_id?.toString() ?? cashFlow.cash_flow_type_id.toString()}
+                            onValueChange={(value) => inlineEdit.updateInlineEdit(cashFlow.id, 'cash_flow_type_id' as keyof CashFlow, parseInt(value))}
+                          >
+                            <SelectTrigger className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <div className="p-2">
+                                <Input
+                                  placeholder="Tìm kiếm loại dòng tiền..."
+                                  value={inlineCashFlowTypeSearch}
+                                  onChange={(e) => setInlineCashFlowTypeSearch(e.target.value)}
+                                  onKeyDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="mb-2"
+                                />
+                              </div>
+                              {filterCashFlowTypes(cashFlowTypes, inlineCashFlowTypeSearch).map((type) => (
+                                <SelectItem key={type.id} value={type.id.toString()}>
+                                  {type.name} ({type.code})
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <div>
+                            <div className="font-medium">{cashFlow.CashFlowType?.name || 'N/A'}</div>
+                            <div className="text-sm text-muted-foreground">{cashFlow.CashFlowType?.code}</div>
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell>
                         {new Date(cashFlow.createdAt).toLocaleDateString('vi-VN')}
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleEdit(cashFlow)}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => handleDelete(cashFlow.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
+                        {inlineEdit.editingRowId === cashFlow.id ? (
+                          <div className="flex items-center justify-end gap-2">
+                            <Button size="sm" onClick={() => inlineEdit.saveInlineEdit(cashFlow.id)}>Lưu</Button>
+                            <Button size="sm" variant="outline" onClick={() => inlineEdit.cancelInlineEdit(cashFlow.id)}>Hủy</Button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleEdit(cashFlow)}
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => handleDelete(cashFlow.id)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))
@@ -681,12 +895,12 @@ const CashFlows = () => {
                       <Select
                         value={itemsPerPage === 0 ? '0' : String(itemsPerPage)}
                         onValueChange={(value) => {
-                          const v = parseInt(value, 10);
-                          setItemsPerPage(isNaN(v) ? 0 : v);
+                          const v = value === '0' ? 0 : parseInt(value, 10);
+                          setItemsPerPage(v);
                         }}
                       >
                         <SelectTrigger className="w-28 h-8">
-                          <SelectValue placeholder={`${itemsPerPage} / trang`} />
+                          <SelectValue placeholder={itemsPerPage === total ? 'Tất cả' : `${itemsPerPage} / trang`} />
                         </SelectTrigger>
                         <SelectContent>
                           {([10, 20, 50, 100] as number[]).map((opt) => (

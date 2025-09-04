@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Edit, Trash2, Target, Filter } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Target, Filter, Check, X, ChevronUp, ChevronDown } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,38 +12,21 @@ import {
   TableRow
 } from '@/components/ui/table';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
-import { Check, ChevronsUpDown } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Pagination,
   PaginationContent,
@@ -62,11 +45,9 @@ import {
   type Period
 } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { useInlineEdit } from '@/hooks/useInlineEdit';
 
 const CashFlowTypeTargets = () => {
-  // State cho hiển thị số tiền đã format
-  const [targetAmountDisplay, setTargetAmountDisplay] = useState('');
-  const [moneyType, setMoneyType] = useState<'revenue' | 'expense'>('revenue'); // Thu hoặc Chi
   const [targets, setTargets] = useState<CashFlowTypeTarget[]>([]);
   const [cashFlowTypes, setCashFlowTypes] = useState<CashFlowType[]>([]);
   const [periods, setPeriods] = useState<Period[]>([]);
@@ -76,40 +57,164 @@ const CashFlowTypeTargets = () => {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [itemsPerPage, setItemsPerPage] = useState(10);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editingTarget, setEditingTarget] = useState<CashFlowTypeTarget | null>(null);
   const [filters, setFilters] = useState({
     cash_flow_type_id: 'all',
     period_id: 'all',
   });
+  const [filterCashFlowTypeSearch, setFilterCashFlowTypeSearch] = useState('');
+  const [filterPeriodSearch, setFilterPeriodSearch] = useState('');
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [editingTarget, setEditingTarget] = useState<CashFlowTypeTarget | null>(null);
+  const [sortColumn, setSortColumn] = useState<string>('createdAt');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [formData, setFormData] = useState({
     cash_flow_type_id: '',
     period_id: '',
     target_amount: '',
+    target_type: 'revenue' as 'revenue' | 'expense',
   });
-  const [cashFlowTypeSearch, setCashFlowTypeSearch] = useState('');
-  const [periodSearch, setPeriodSearch] = useState('');
-  const [filterCashFlowTypeSearch, setFilterCashFlowTypeSearch] = useState('');
-  const [filterPeriodSearch, setFilterPeriodSearch] = useState('');
+  const [editFormData, setEditFormData] = useState({
+    cash_flow_type_id: '',
+    period_id: '',
+    target_amount: '',
+    target_type: 'revenue' as 'revenue' | 'expense',
+  });
+  const [formLoading, setFormLoading] = useState(false);
   const { toast } = useToast();
 
-  // Khi mở dialog, đồng bộ lại giá trị hiển thị
-  useEffect(() => {
-    setTargetAmountDisplay(
-      formData.target_amount
-        ? formData.target_amount.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-        : ''
-    );
-  }, [formData.target_amount, isDialogOpen]);
+  // Initialize inline editing hook
+  const inlineEdit = useInlineEdit<CashFlowTypeTarget>({
+    onUpdate: async (id, data) => {
+      // Find the current target to get original values
+      const currentTarget = targets.find(t => t.id === id);
+      if (!currentTarget) {
+        throw new Error('Target not found');
+      }
+
+      // Merge edited data with original data to ensure all required fields are present
+      const updateData = {
+        cash_flow_type_id: (data as any).cash_flow_type_id ?? currentTarget.cash_flow_type_id,
+        period_id: (data as any).period_id ?? currentTarget.period_id,
+        target_amount: (data as any).target_amount ?? currentTarget.target_amount,
+      };
+
+      const response = await CashFlowTypeTargetService.update(id, updateData);
+      if (response.success) {
+        // Reload data from server to get the latest data
+        await fetchTargets();
+      }
+      return response;
+    },
+  });
+
+  const handleCreate = async () => {
+    try {
+      setFormLoading(true);
+      const targetAmount = formData.target_type === 'expense' 
+        ? -Math.abs(parseFloat(formData.target_amount))
+        : Math.abs(parseFloat(formData.target_amount));
+
+      const response = await CashFlowTypeTargetService.create({
+        cash_flow_type_id: parseInt(formData.cash_flow_type_id),
+        period_id: parseInt(formData.period_id),
+        target_amount: targetAmount.toString(),
+      });
+      
+      if (response.success) {
+        toast({
+          title: "Thành công",
+          description: "Tạo mục tiêu dòng tiền thành công",
+        });
+        setIsDialogOpen(false);
+        resetForm();
+        fetchTargets();
+      }
+    } catch (error) {
+      toast({
+        title: "Lỗi",
+        description: error instanceof Error ? error.message : "Đã xảy ra lỗi",
+        variant: "destructive",
+      });
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  const resetForm = () => {
+    setFormData({
+      cash_flow_type_id: '',
+      period_id: '',
+      target_amount: '',
+      target_type: 'revenue',
+    });
+  };
+
+  const openCreateDialog = () => {
+    resetForm();
+    setIsDialogOpen(true);
+  };
+
+  const openEditDialog = (target: CashFlowTypeTarget) => {
+    setEditingTarget(target);
+    setEditFormData({
+      cash_flow_type_id: target.cash_flow_type_id.toString(),
+      period_id: target.period_id.toString(),
+      target_amount: Math.abs(parseFloat(target.target_amount)).toString(),
+      target_type: parseFloat(target.target_amount) >= 0 ? 'revenue' : 'expense',
+    });
+    setIsEditDialogOpen(true);
+  };
+
+  const handleUpdate = async () => {
+    if (!editingTarget) return;
+
+    try {
+      setFormLoading(true);
+      const targetAmount = editFormData.target_type === 'expense' 
+        ? -Math.abs(parseFloat(editFormData.target_amount))
+        : Math.abs(parseFloat(editFormData.target_amount));
+
+      const response = await CashFlowTypeTargetService.update(editingTarget.id, {
+        cash_flow_type_id: parseInt(editFormData.cash_flow_type_id),
+        period_id: parseInt(editFormData.period_id),
+        target_amount: targetAmount.toString(),
+      });
+      
+      if (response.success) {
+        toast({
+          title: "Thành công",
+          description: "Cập nhật mục tiêu dòng tiền thành công",
+        });
+        setIsEditDialogOpen(false);
+        setEditingTarget(null);
+        fetchTargets();
+      }
+    } catch (error) {
+      toast({
+        title: "Lỗi",
+        description: error instanceof Error ? error.message : "Đã xảy ra lỗi khi cập nhật",
+        variant: "destructive",
+      });
+    } finally {
+      setFormLoading(false);
+    }
+  };
 
   const fetchTargets = async () => {
     try {
       setLoading(true);
       const params: any = {
         page,
-        limit: itemsPerPage,
         search: search || undefined,
+        sortBy: sortColumn,
+        sortOrder: sortDirection,
       };
+
+      // If itemsPerPage > 0, include limit. If itemsPerPage === 0 ("Tất cả"), don't send limit
+      if (itemsPerPage > 0) {
+        params.limit = itemsPerPage;
+      }
 
       // Add filters
       if (filters.cash_flow_type_id) params.cash_flow_type_id = parseInt(filters.cash_flow_type_id);
@@ -128,7 +233,11 @@ const CashFlowTypeTargets = () => {
           if ('totalPages' in pagination) {
             setTotalPages(pagination.totalPages);
           }
-          if ('itemsPerPage' in pagination) {
+          // Only update itemsPerPage from server when the user didn't explicitly
+          // choose the "Tất cả" option (itemsPerPage === 0). This preserves the
+          // user's selection of "Tất cả" rather than being overwritten by the
+          // server's pagination response.
+          if ('itemsPerPage' in pagination && itemsPerPage !== 0) {
             setItemsPerPage(pagination.itemsPerPage);
           }
         }
@@ -188,74 +297,49 @@ const CashFlowTypeTargets = () => {
     fetchPeriods();
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Clear cash_flow_type_id when target_type changes in create form
+  useEffect(() => {
+    setFormData(prev => ({
+      ...prev,
+      cash_flow_type_id: ''
+    }));
+  }, [formData.target_type]);
 
-    try {
-      // Tính toán target_amount với dấu phù hợp
-      const baseAmount = formData.target_amount ? parseFloat(formData.target_amount) : 0;
-      const finalAmount = moneyType === 'expense' ? -Math.abs(baseAmount) : Math.abs(baseAmount);
+  // Clear cash_flow_type_id when target_type changes in edit form
+  useEffect(() => {
+    setEditFormData(prev => ({
+      ...prev,
+      cash_flow_type_id: ''
+    }));
+  }, [editFormData.target_type]);
 
-      const submitData = {
-        cash_flow_type_id: parseInt(formData.cash_flow_type_id),
-        period_id: parseInt(formData.period_id),
-        target_amount: finalAmount.toString(),
-      };
+  // Refetch when itemsPerPage changes (user updated limit)
+  useEffect(() => {
+    setPage(1);
+    fetchTargets();
+  }, [itemsPerPage]);
 
-      if (editingTarget) {
-        const response = await CashFlowTypeTargetService.update(editingTarget.id, submitData);
-        if (response.success) {
-          toast({
-            title: "Thành công",
-            description: "Cập nhật mục tiêu dòng tiền thành công",
-          });
-        }
-      } else {
-        const response = await CashFlowTypeTargetService.create(submitData);
-        if (response.success) {
-          toast({
-            title: "Thành công",
-            description: "Tạo mục tiêu dòng tiền thành công",
-          });
-        }
-      }
+  // Fetch targets when sort changes
+  useEffect(() => {
+    fetchTargets();
+  }, [sortColumn, sortDirection]);
 
-      setIsDialogOpen(false);
-      setEditingTarget(null);
-      setFormData({
-        cash_flow_type_id: '',
-        period_id: '',
-        target_amount: '',
-      });
-      fetchTargets();
-    } catch (error) {
-      toast({
-        title: "Lỗi",
-        description: error instanceof Error ? error.message : "Đã xảy ra lỗi",
-        variant: "destructive",
-      });
+  const handleSort = (column: string) => {
+    if (sortColumn === column) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortColumn(column);
+      setSortDirection('asc');
     }
   };
 
-  const handleEdit = (target: CashFlowTypeTarget) => {
-    setEditingTarget(target);
-
-    // Phân tích target_amount để xác định loại thu/chi
-    const targetValue = parseFloat(target.target_amount);
-    setMoneyType(targetValue >= 0 ? 'revenue' : 'expense');
-
-    setFormData({
-      cash_flow_type_id: target.cash_flow_type_id.toString(),
-      period_id: target.period_id.toString(),
-      target_amount: Math.abs(targetValue).toString(), // Lưu giá trị tuyệt đối
-    });
-
-    // Format lại số tiền hiển thị
-    setTargetAmountDisplay(
-      Math.abs(targetValue).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-    );
-
-    setIsDialogOpen(true);
+  const getSortIcon = (column: string) => {
+    if (sortColumn !== column) {
+      return <ChevronUp className="h-4 w-4 opacity-0 group-hover:opacity-50" />;
+    }
+    return sortDirection === 'asc' 
+      ? <ChevronUp className="h-4 w-4" /> 
+      : <ChevronDown className="h-4 w-4" />;
   };
 
   const handleDelete = async (id: number) => {
@@ -277,19 +361,6 @@ const CashFlowTypeTargets = () => {
         variant: "destructive",
       });
     }
-  };
-
-  const resetForm = () => {
-    setEditingTarget(null);
-    setFormData({
-      cash_flow_type_id: '',
-      period_id: '',
-      target_amount: '',
-    });
-    setTargetAmountDisplay('');
-    setMoneyType('revenue'); // Reset về thu
-    setCashFlowTypeSearch('');
-    setPeriodSearch('');
   };
 
   const clearFilters = () => {
@@ -391,15 +462,6 @@ const CashFlowTypeTargets = () => {
 
     return items;
   };
-  // Khi mở dialog, đồng bộ lại giá trị hiển thị
-  useEffect(() => {
-    setTargetAmountDisplay(
-      formData.target_amount
-        ? formData.target_amount.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-        : ''
-    );
-  }, [formData.target_amount, isDialogOpen]);
-
   const formatCurrency = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
     return new Intl.NumberFormat('vi-VN', {
@@ -417,137 +479,10 @@ const CashFlowTypeTargets = () => {
             Quản lý mục tiêu dòng tiền theo loại và kỳ báo cáo
           </p>
         </div>
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <DialogTrigger asChild>
-            <Button onClick={resetForm}>
-              <Plus className="h-4 w-4 mr-2" />
-              Thêm mục tiêu
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-[425px]">
-            <form onSubmit={handleSubmit}>
-              <DialogHeader>
-                <DialogTitle>
-                  {editingTarget ? 'Sửa mục tiêu dòng tiền' : 'Thêm mục tiêu dòng tiền mới'}
-                </DialogTitle>
-                <DialogDescription>
-                  {editingTarget
-                    ? 'Cập nhật thông tin mục tiêu dòng tiền'
-                    : 'Nhập thông tin để tạo mục tiêu dòng tiền mới'}
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label>Loại tiền</Label>
-                  <RadioGroup
-                    value={moneyType}
-                    onValueChange={(value: 'revenue' | 'expense') => setMoneyType(value)}
-                    className="flex space-x-6"
-                  >
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="revenue" id="revenue" />
-                      <Label htmlFor="revenue" className="text-green-600 font-medium">Thu (+)</Label>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="expense" id="expense" />
-                      <Label htmlFor="expense" className="text-red-600 font-medium">Chi (-)</Label>
-                    </div>
-                  </RadioGroup>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="cash_flow_type_id">Loại dòng tiền</Label>
-                  <Select value={formData.cash_flow_type_id} onValueChange={(value) => setFormData({ ...formData, cash_flow_type_id: value })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Chọn loại dòng tiền" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <div className="px-2 py-1">
-                        <Input
-                          placeholder="Tìm kiếm loại dòng tiền..."
-                          value={cashFlowTypeSearch}
-                          onChange={(e) => setCashFlowTypeSearch(e.target.value)}
-                          onKeyDown={(e) => e.stopPropagation()}
-                          onClick={(e) => e.stopPropagation()}
-                          className="h-8"
-                        />
-                      </div>
-                      {filterCashFlowTypes(cashFlowTypes, cashFlowTypeSearch)
-                        .filter(type => type.cash_flow_type_target === moneyType || String(type.id) === formData.cash_flow_type_id)
-                        .map((type) => (
-                          <SelectItem key={type.id} value={type.id.toString()}>
-                            {type.name} ({type.code})
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="period_id">Kỳ báo cáo</Label>
-                  <Select value={formData.period_id} onValueChange={(value) => setFormData({ ...formData, period_id: value })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Chọn kỳ báo cáo" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <div className="px-2 py-1">
-                        <Input
-                          placeholder="Tìm kiếm kỳ báo cáo..."
-                          value={periodSearch}
-                          onChange={(e) => setPeriodSearch(e.target.value)}
-                          onKeyDown={(e) => e.stopPropagation()}
-                          onClick={(e) => e.stopPropagation()}
-                          className="h-8"
-                        />
-                      </div>
-                      <div className="max-h-60 overflow-y-auto">
-                        {filterPeriods(periods, periodSearch).map((period) => (
-                          <SelectItem key={period.id} value={period.id.toString()}>
-                            {period.name}
-                          </SelectItem>
-                        ))}
-                      </div>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="target_amount">Số tiền mục tiêu</Label>
-                  <div className="relative">
-                    <Input
-                      id="target_amount"
-                      type="text"
-                      inputMode="numeric"
-                      value={targetAmountDisplay}
-                      onChange={e => {
-                        // Chỉ lấy số, bỏ ký tự khác
-                        let raw = e.target.value.replace(/\D/g, '');
-                        // Format kiểu 1.000.000
-                        let formatted = raw.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-                        setTargetAmountDisplay(formatted);
-                        setFormData({ ...formData, target_amount: raw });
-                      }}
-                      placeholder="Nhập số tiền mục tiêu"
-                      required
-                      className={`pl-8 ${moneyType === 'expense' ? 'border-red-200 focus:border-red-400' : 'border-green-200 focus:border-green-400'}`}
-                    />
-                    <div className={`absolute left-3 top-1/2 transform -translate-y-1/2 font-medium ${moneyType === 'expense' ? 'text-red-600' : 'text-green-600'}`}>
-                      {moneyType === 'expense' ? '-' : '+'}
-                    </div>
-                  </div>
-                  {targetAmountDisplay && (
-                    <p className={`text-sm ${moneyType === 'expense' ? 'text-red-600' : 'text-green-600'}`}>
-                      Kết quả: {moneyType === 'expense' ? '-' : '+'}{targetAmountDisplay} VND
-                    </p>
-                  )}
-                </div>
-
-              </div>
-              <DialogFooter>
-                <Button type="submit">
-                  {editingTarget ? 'Cập nhật' : 'Tạo mới'}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <Button onClick={openCreateDialog}>
+          <Plus className="h-4 w-4 mr-2" />
+          Thêm mục tiêu
+        </Button>
       </div>
 
       {/* Filters */}
@@ -657,10 +592,42 @@ const CashFlowTypeTargets = () => {
                 <Table className="w-full" style={{ tableLayout: 'fixed' }}>
                   <TableHeader className="bg-background shadow-sm">
                     <TableRow>
-                      <TableHead className="min-w-[150px]">Loại dòng tiền</TableHead>
-                      <TableHead className="min-w-[150px]">Kỳ báo cáo</TableHead>
-                      <TableHead className="min-w-[120px]">Số tiền mục tiêu</TableHead>
-                      <TableHead className="min-w-[120px]">Ngày tạo</TableHead>
+                      <TableHead 
+                        className="min-w-[150px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                        onClick={() => handleSort('cash_flow_type_id')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Loại dòng tiền
+                          {getSortIcon('cash_flow_type_id')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[150px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                        onClick={() => handleSort('period_id')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Kỳ báo cáo
+                          {getSortIcon('period_id')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                        onClick={() => handleSort('target_amount')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Số tiền mục tiêu
+                          {getSortIcon('target_amount')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                        onClick={() => handleSort('createdAt')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Ngày tạo
+                          {getSortIcon('createdAt')}
+                        </div>
+                      </TableHead>
                       <TableHead className="min-w-[120px] text-right">Thao tác</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -679,51 +646,131 @@ const CashFlowTypeTargets = () => {
                   </TableRow>
                 ) : (
                   targets.map((target) => (
-                    <TableRow key={target.id}>
+                    <TableRow 
+                      key={target.id}
+                      className=""
+                    >
                       <TableCell>
-                        <div>
-                          <div className="font-medium">{target.CashFlowType?.name || 'N/A'}</div>
-                          <div className="text-sm text-muted-foreground">{target.CashFlowType?.code}</div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div>
-                          <div className="font-medium">{target.Period?.name || 'N/A'}</div>
-                          <div className="text-sm text-muted-foreground">
-                            {target.Period?.start_date && target.Period?.end_date &&
-                              `${new Date(target.Period.start_date).toLocaleDateString('vi-VN')} - ${new Date(target.Period.end_date).toLocaleDateString('vi-VN')}`
-                            }
+                        {inlineEdit.editingRowId === target.id ? (
+                          <Select
+                            value={(inlineEdit.getRowEdits(target.id) as any).cash_flow_type_id?.toString() ?? target.cash_flow_type_id.toString()}
+                            onValueChange={(value) => inlineEdit.updateInlineEdit(target.id, 'cash_flow_type_id', parseInt(value))}
+                          >
+                            <SelectTrigger className="h-8">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {cashFlowTypes.map((type) => (
+                                <SelectItem key={type.id} value={type.id.toString()}>
+                                  {type.name} ({type.code})
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <div
+                            className="cursor-pointer hover:text-blue-600"
+                            onDoubleClick={() => inlineEdit.startInlineEdit(target)}
+                          >
+                            <div className="font-medium">{target.CashFlowType?.name || 'N/A'}</div>
+                            <div className="text-sm text-muted-foreground">{target.CashFlowType?.code}</div>
                           </div>
-                        </div>
+                        )}
                       </TableCell>
                       <TableCell>
-                        <div className={`font-medium ${parseFloat(target.target_amount) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                          {parseFloat(target.target_amount) >= 0 ? '+' : ''}{formatCurrency(target.target_amount)}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {parseFloat(target.target_amount) >= 0 ? 'Thu' : 'Chi'}
-                        </div>
+                        {inlineEdit.editingRowId === target.id ? (
+                          <Select
+                            value={(inlineEdit.getRowEdits(target.id) as any).period_id?.toString() ?? target.period_id.toString()}
+                            onValueChange={(value) => inlineEdit.updateInlineEdit(target.id, 'period_id', parseInt(value))}
+                          >
+                            <SelectTrigger className="h-8">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {periods.map((period) => (
+                                <SelectItem key={period.id} value={period.id.toString()}>
+                                  {period.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <div
+                            className="cursor-pointer hover:text-blue-600"
+                            onDoubleClick={() => inlineEdit.startInlineEdit(target)}
+                          >
+                            <div className="font-medium">{target.Period?.name || 'N/A'}</div>
+                            <div className="text-sm text-muted-foreground">
+                              {target.Period?.start_date && target.Period?.end_date &&
+                                `${new Date(target.Period.start_date).toLocaleDateString('vi-VN')} - ${new Date(target.Period.end_date).toLocaleDateString('vi-VN')}`
+                              }
+                            </div>
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {inlineEdit.editingRowId === target.id ? (
+                          <Input
+                            type="number"
+                            value={(inlineEdit.getRowEdits(target.id) as any).target_amount ?? target.target_amount}
+                            onChange={(e) => inlineEdit.updateInlineEdit(target.id, 'target_amount', e.target.value)}
+                            className="h-8"
+                          />
+                        ) : (
+                          <div
+                            className="cursor-pointer hover:text-blue-600"
+                            onDoubleClick={() => inlineEdit.startInlineEdit(target)}
+                          >
+                            <div className={`font-medium ${parseFloat(target.target_amount) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                              {parseFloat(target.target_amount) >= 0 ? '+' : ''}{formatCurrency(target.target_amount)}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {parseFloat(target.target_amount) >= 0 ? 'Thu' : 'Chi'}
+                            </div>
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell>
                         {new Date(target.createdAt).toLocaleDateString('vi-VN')}
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleEdit(target)}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => handleDelete(target.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
+                        {inlineEdit.editingRowId === target.id ? (
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => inlineEdit.saveInlineEdit(target.id)}
+                              disabled={inlineEdit.loading}
+                            >
+                              <Check className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => inlineEdit.cancelInlineEdit(target.id)}
+                              disabled={inlineEdit.loading}
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => inlineEdit.startInlineEdit(target)}
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => handleDelete(target.id)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))
@@ -735,7 +782,7 @@ const CashFlowTypeTargets = () => {
         </div>
           )}
 
-          {totalPages > 1 && (
+          {(totalPages > 1 || total > 0) && (
             <>
               {/* Divider */}
               <div className="border-t border-border/50 mt-6"></div>
@@ -784,8 +831,8 @@ const CashFlowTypeTargets = () => {
                       <Select
                         value={itemsPerPage === 0 ? '0' : String(itemsPerPage)}
                         onValueChange={(value) => {
-                          const v = parseInt(value, 10);
-                          setItemsPerPage(isNaN(v) ? 0 : v);
+                          const v = value === '0' ? 0 : parseInt(value, 10);
+                          setItemsPerPage(isNaN(v) ? 10 : v);
                         }}
                       >
                         <SelectTrigger className="w-28 h-8">
@@ -813,6 +860,222 @@ const CashFlowTypeTargets = () => {
           )}
         </CardContent>
       </Card>
+
+      {/* Create Dialog */}
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>Thêm mục tiêu dòng tiền mới</DialogTitle>
+            <DialogDescription>
+              Nhập thông tin mục tiêu dòng tiền mới
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="target_type">Loại mục tiêu *</Label>
+              <Select
+                value={formData.target_type}
+                onValueChange={(value: 'revenue' | 'expense') => setFormData({ ...formData, target_type: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="revenue">Thu (+)</SelectItem>
+                  <SelectItem value="expense">Chi (-)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="cash_flow_type_id">Loại dòng tiền *</Label>
+              <Select
+                value={formData.cash_flow_type_id}
+                onValueChange={(value) => setFormData({ ...formData, cash_flow_type_id: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Chọn loại dòng tiền" />
+                </SelectTrigger>
+                <SelectContent>
+                  {cashFlowTypes
+                    .filter(type => {
+                      // Filter based on target_type
+                      if (formData.target_type === 'revenue') {
+                        return type.cash_flow_type_target === 'revenue' || !type.cash_flow_type_target; // Show revenue types or types without target specified
+                      } else if (formData.target_type === 'expense') {
+                        return type.cash_flow_type_target === 'expense' || !type.cash_flow_type_target; // Show expense types or types without target specified
+                      }
+                      return true; // Show all if no target_type selected
+                    })
+                    .map((type) => (
+                      <SelectItem key={type.id} value={type.id.toString()}>
+                        {type.name} ({type.code})
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="period_id">Kỳ báo cáo *</Label>
+              <Select
+                value={formData.period_id}
+                onValueChange={(value) => setFormData({ ...formData, period_id: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Chọn kỳ báo cáo" />
+                </SelectTrigger>
+                <SelectContent className="max-h-60 overflow-y-auto">
+                  {periods.map((period) => (
+                    <SelectItem key={period.id} value={period.id.toString()}>
+                      {period.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="target_amount">Số tiền mục tiêu *</Label>
+              <Input
+                id="target_amount"
+                type="number"
+                value={formData.target_amount}
+                onChange={(e) => setFormData({ ...formData, target_amount: e.target.value })}
+                placeholder="Nhập số tiền mục tiêu"
+              />
+              <div className="text-sm text-muted-foreground">
+                Số tiền sẽ được {formData.target_type === 'revenue' ? 'lưu dương (+)' : 'lưu âm (-)'}
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setIsDialogOpen(false)}
+              disabled={formLoading}
+            >
+              Hủy
+            </Button>
+            <Button
+              onClick={handleCreate}
+              disabled={formLoading || !formData.cash_flow_type_id || !formData.period_id || !formData.target_amount}
+            >
+              {formLoading ? 'Đang xử lý...' : 'Tạo mới'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>Chỉnh sửa mục tiêu dòng tiền</DialogTitle>
+            <DialogDescription>
+              Cập nhật thông tin mục tiêu dòng tiền
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="edit_target_type">Loại mục tiêu *</Label>
+              <Select
+                value={editFormData.target_type}
+                onValueChange={(value: 'revenue' | 'expense') => setEditFormData({ ...editFormData, target_type: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="revenue">Thu (+)</SelectItem>
+                  <SelectItem value="expense">Chi (-)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="edit_cash_flow_type_id">Loại dòng tiền *</Label>
+              <Select
+                value={editFormData.cash_flow_type_id}
+                onValueChange={(value) => setEditFormData({ ...editFormData, cash_flow_type_id: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Chọn loại dòng tiền" />
+                </SelectTrigger>
+                <SelectContent>
+                  {cashFlowTypes
+                    .filter(type => {
+                      // Filter based on target_type
+                      if (editFormData.target_type === 'revenue') {
+                        return type.cash_flow_type_target === 'revenue' || !type.cash_flow_type_target; // Show revenue types or types without target specified
+                      } else if (editFormData.target_type === 'expense') {
+                        return type.cash_flow_type_target === 'expense' || !type.cash_flow_type_target; // Show expense types or types without target specified
+                      }
+                      return true; // Show all if no target_type selected
+                    })
+                    .map((type) => (
+                      <SelectItem key={type.id} value={type.id.toString()}>
+                        {type.name} ({type.code})
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="edit_period_id">Kỳ báo cáo *</Label>
+              <Select
+                value={editFormData.period_id}
+                onValueChange={(value) => setEditFormData({ ...editFormData, period_id: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Chọn kỳ báo cáo" />
+                </SelectTrigger>
+                <SelectContent className="max-h-60 overflow-y-auto">
+                  {periods.map((period) => (
+                    <SelectItem key={period.id} value={period.id.toString()}>
+                      {period.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="edit_target_amount">Số tiền mục tiêu *</Label>
+              <Input
+                id="edit_target_amount"
+                type="number"
+                value={editFormData.target_amount}
+                onChange={(e) => setEditFormData({ ...editFormData, target_amount: e.target.value })}
+                placeholder="Nhập số tiền mục tiêu"
+              />
+              <div className="text-sm text-muted-foreground">
+                Số tiền sẽ được {editFormData.target_type === 'revenue' ? 'lưu dương (+)' : 'lưu âm (-)'}
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setIsEditDialogOpen(false)}
+              disabled={formLoading}
+            >
+              Hủy
+            </Button>
+            <Button
+              onClick={handleUpdate}
+              disabled={formLoading || !editFormData.cash_flow_type_id || !editFormData.period_id || !editFormData.target_amount}
+            >
+              {formLoading ? 'Đang xử lý...' : 'Cập nhật'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

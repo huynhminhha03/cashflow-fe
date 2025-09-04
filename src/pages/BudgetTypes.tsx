@@ -39,6 +39,7 @@ import {
 } from '@/components/ui/select';
 import { BudgetTypeService, type BudgetType } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { useInlineEdit } from '@/hooks/useInlineEdit';
 
 const BudgetTypes = () => {
   const [budgetTypes, setBudgetTypes] = useState<BudgetType[]>([]);
@@ -51,8 +52,6 @@ const BudgetTypes = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingBudgetType, setEditingBudgetType] = useState<BudgetType | null>(null);
-  const [editingRowId, setEditingRowId] = useState<number | null>(null);
-  const [rowEdits, setRowEdits] = useState<Record<number, Partial<BudgetType>>>({});
   const [formData, setFormData] = useState({
     name: '',
     budget_type_report: 'expense',
@@ -60,19 +59,27 @@ const BudgetTypes = () => {
   });
   const { toast } = useToast();
 
+  // Initialize inline editing hook
+  const inlineEdit = useInlineEdit<BudgetType>({
+    onUpdate: async (id, data) => {
+      const response = await BudgetTypeService.update(id, data);
+      if (response.success) {
+        // Update local state
+        const updated = ((response.data as any)?.budgetType || (response.data as any)?.budgetTypes) || data;
+        setBudgetTypes((prev) => prev.map((b) => (b.id === id ? { ...b, ...(updated as any) } : b)));
+      }
+      return response;
+    },
+  });
+
   const fetchBudgetTypes = async () => {
     try {
       setLoading(true);
   const params: any = { page };
-  // If user selected a positive itemsPerPage, use it. If they selected 0 ("Tất cả")
-  // and we already know the total, request total so the backend returns all items.
-  // Fallback: if total is not known yet, omit limit and let backend decide.
   if (itemsPerPage > 0) {
     params.limit = itemsPerPage;
-  } else if (itemsPerPage === 0 && total > 0) {
-    // request all known items
-    params.limit = total;
   }
+  // When itemsPerPage is 0 ("Tất cả"), don't send limit parameter to get all items
   if (search) params.search = search;
   if (reportFilter && reportFilter !== 'all') params.budget_type_report = reportFilter;
   const response = await BudgetTypeService.getAll(params);
@@ -195,59 +202,6 @@ const BudgetTypes = () => {
   };
 
   // Inline editing handlers (double-click to edit)
-  const handleStartInlineEdit = (budgetType: BudgetType) => {
-    setEditingRowId(budgetType.id);
-    setRowEdits((s) => ({
-      ...s,
-      [budgetType.id]: {
-        name: budgetType.name,
-        budget_type_report: (budgetType as any).budget_type_report ?? 'expense',
-        position: (budgetType as any).position ?? 0,
-      },
-    }));
-  };
-
-  const handleInlineChange = (id: number, field: string, value: any) => {
-    setRowEdits((s) => ({
-      ...s,
-      [id]: { ...(s[id] || {}), [field]: value },
-    }));
-  };
-
-  const handleInlineCancel = (id: number) => {
-    setEditingRowId((cur) => (cur === id ? null : cur));
-    setRowEdits((s) => {
-      const copy = { ...s };
-      delete copy[id];
-      return copy;
-    });
-  };
-
-  const handleInlineSave = async (id: number) => {
-    const edits = rowEdits[id];
-    if (!edits) return;
-    try {
-      setLoading(true);
-      const response: any = await BudgetTypeService.update(id, edits);
-      if (response.success) {
-        // update local list with returned item if present
-        const updated = (response.data && (response.data.budgetType || response.data.budgetType)) || edits;
-        setBudgetTypes((prev) => prev.map((b) => (b.id === id ? { ...b, ...(updated as any) } : b)));
-        setEditingRowId(null);
-        setRowEdits((s) => {
-          const copy = { ...s };
-          delete copy[id];
-          return copy;
-        });
-        toast({ title: 'Thành công', description: 'Cập nhật loại ngân sách thành công' });
-      }
-    } catch (error) {
-      toast({ title: 'Lỗi', description: error instanceof Error ? error.message : 'Đã xảy ra lỗi', variant: 'destructive' });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const resetForm = () => {
     setEditingBudgetType(null);
     setFormData({ name: '', budget_type_report: 'expense', position: 0 });
@@ -489,22 +443,22 @@ const BudgetTypes = () => {
                       </TableRow>
                     ) : (
                       budgetTypes.map((budgetType) => (
-                        <TableRow key={budgetType.id} onDoubleClick={() => handleStartInlineEdit(budgetType)}>
+                        <TableRow key={budgetType.id} onDoubleClick={() => inlineEdit.startInlineEdit(budgetType)}>
                           <TableCell className="font-medium">
-                            {editingRowId === budgetType.id ? (
+                            {inlineEdit.editingRowId === budgetType.id ? (
                               <Input
-                                value={(rowEdits[budgetType.id] as any)?.name ?? budgetType.name}
-                                onChange={(e) => handleInlineChange(budgetType.id, 'name', e.target.value)}
+                                value={(inlineEdit.getRowEdits(budgetType.id) as any).name ?? budgetType.name}
+                                onChange={(e) => inlineEdit.updateInlineEdit(budgetType.id, 'name' as keyof BudgetType, e.target.value)}
                               />
                             ) : (
                               budgetType.name
                             )}
                           </TableCell>
                           <TableCell>
-                            {editingRowId === budgetType.id ? (
+                            {inlineEdit.editingRowId === budgetType.id ? (
                               <Select
-                                value={(rowEdits[budgetType.id] as any)?.budget_type_report ?? (budgetType as any).budget_type_report ?? 'expense'}
-                                onValueChange={(value) => handleInlineChange(budgetType.id, 'budget_type_report', value)}
+                                value={(inlineEdit.getRowEdits(budgetType.id) as any)?.budget_type_report ?? (budgetType as any).budget_type_report ?? 'expense'}
+                                onValueChange={(value) => inlineEdit.updateInlineEdit(budgetType.id, 'budget_type_report' as keyof BudgetType, value)}
                               >
                                 <SelectTrigger className="w-full">
                                   <SelectValue />
@@ -520,11 +474,11 @@ const BudgetTypes = () => {
                             )}
                           </TableCell>
                           <TableCell>
-                            {editingRowId === budgetType.id ? (
+                            {inlineEdit.editingRowId === budgetType.id ? (
                               <Input
                                 type="number"
-                                value={(rowEdits[budgetType.id] as any)?.position ?? (budgetType as any).position ?? 0}
-                                onChange={(e) => handleInlineChange(budgetType.id, 'position', Number(e.target.value))}
+                                value={(inlineEdit.getRowEdits(budgetType.id) as any)?.position ?? (budgetType as any).position ?? 0}
+                                onChange={(e) => inlineEdit.updateInlineEdit(budgetType.id, 'position' as keyof BudgetType, Number(e.target.value))}
                               />
                             ) : (
                               (budgetType as any).position ?? 0
@@ -537,10 +491,10 @@ const BudgetTypes = () => {
                             {new Date(budgetType.updatedAt).toLocaleDateString('vi-VN')}
                           </TableCell>
                           <TableCell className="text-right">
-                            {editingRowId === budgetType.id ? (
+                            {inlineEdit.editingRowId === budgetType.id ? (
                               <div className="flex items-center justify-end gap-2">
-                                <Button size="sm" onClick={() => handleInlineSave(budgetType.id)}>Lưu</Button>
-                                <Button size="sm" variant="outline" onClick={() => handleInlineCancel(budgetType.id)}>Hủy</Button>
+                                <Button size="sm" onClick={() => inlineEdit.saveInlineEdit(budgetType.id)}>Lưu</Button>
+                                <Button size="sm" variant="outline" onClick={() => inlineEdit.cancelInlineEdit(budgetType.id)}>Hủy</Button>
                               </div>
                             ) : (
                               <div className="flex items-center justify-end gap-2">
@@ -620,8 +574,8 @@ const BudgetTypes = () => {
                       <Select
                         value={itemsPerPage === 0 ? '0' : String(itemsPerPage)}
                         onValueChange={(value) => {
-                          const v = parseInt(value, 10);
-                          setItemsPerPage(isNaN(v) ? 0 : v);
+                          const v = value === '0' ? 0 : parseInt(value, 10);
+                          setItemsPerPage(isNaN(v) ? 10 : v);
                         }}
                       >
                         <SelectTrigger className="w-28 h-8">

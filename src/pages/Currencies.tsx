@@ -1,21 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { 
   CurrencyService, 
-  Currency, 
-  CreateCurrencyRequest, 
-  UpdateCurrencyRequest 
+  Currency
 } from '../lib/api';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogTrigger 
-} from '../components/ui/dialog';
 import { 
   AlertDialog, 
   AlertDialogAction, 
@@ -36,7 +26,6 @@ import {
   TableRow,
 } from '../components/ui/table';
 import { Badge } from '../components/ui/badge';
-import { Switch } from '../components/ui/switch';
 import { 
   Pagination, 
   PaginationContent, 
@@ -46,14 +35,13 @@ import {
   PaginationNext, 
   PaginationPrevious 
 } from '../components/ui/pagination';
-import { Edit, Trash2, Plus, Search } from 'lucide-react';
+import { Edit, Trash2, Plus, Search, Check, X, ChevronUp, ChevronDown } from 'lucide-react';
 import { useToast } from '../components/ui/use-toast';
+import { useInlineEdit } from '../hooks/useInlineEdit';
 
 const Currencies: React.FC = () => {
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editingCurrency, setEditingCurrency] = useState<Currency | null>(null);
   
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -64,16 +52,20 @@ const Currencies: React.FC = () => {
   // Search state
   const [searchTerm, setSearchTerm] = useState('');
   const [isSearching, setIsSearching] = useState(false);
-  
-  // Form states
-  const [formData, setFormData] = useState<CreateCurrencyRequest>({
-    name: '',
-    code: '',
-    symbol: '',
-    exchange_value: ''
-  });
+  const [sortColumn, setSortColumn] = useState<string>('createdAt');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   
   const { toast } = useToast();
+
+  // Inline edit hook
+  const inlineEdit = useInlineEdit<Currency>({
+    onUpdate: async (id, data) => {
+      return await CurrencyService.update(id, data);
+    },
+    onSuccess: () => {
+      fetchCurrencies();
+    }
+  });
 
   const fetchCurrencies = async () => {
     try {
@@ -85,7 +77,9 @@ const Currencies: React.FC = () => {
       const params = {
         page: currentPage,
         limit: itemsPerPage,
-        ...(searchTerm && { search: searchTerm })
+        ...(searchTerm && { search: searchTerm }),
+        sortBy: sortColumn,
+        sortOrder: sortDirection,
       };
       
       console.log('Fetching currencies with params:', params); // Debug log
@@ -131,64 +125,32 @@ const Currencies: React.FC = () => {
     return () => clearTimeout(timer);
   }, [searchTerm]);
 
-  const handleSearch = (value: string) => {
-    setSearchTerm(value);
-    // Debounce logic will handle the actual search
-  };
+  // Fetch currencies when sort changes
+  useEffect(() => {
+    fetchCurrencies();
+  }, [sortColumn, sortDirection]);
 
-  const resetForm = () => {
-    setFormData({
-      name: '',
-      code: '',
-      symbol: '',
-      exchange_value: '',
-      is_default: false
-    });
-    setEditingCurrency(null);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    try {
-      if (editingCurrency) {
-        // Update existing currency
-        await CurrencyService.update(editingCurrency.id, formData);
-        toast({
-          title: "Thành công",
-          description: "Cập nhật tiền tệ thành công",
-        });
-      } else {
-        // Create new currency
-        await CurrencyService.create(formData);
-        toast({
-          title: "Thành công",
-          description: "Tạo tiền tệ mới thành công",
-        });
-      }
-      
-      setIsDialogOpen(false);
-      resetForm();
-      fetchCurrencies();
-    } catch (error) {
-      console.error('Error saving currency:', error);
-      toast({
-        title: "Lỗi",
-        description: editingCurrency ? "Không thể cập nhật tiền tệ" : "Không thể tạo tiền tệ mới",
-        variant: "destructive",
-      });
+  const handleSort = (column: string) => {
+    if (sortColumn === column) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortColumn(column);
+      setSortDirection('asc');
     }
   };
 
-  const handleEdit = (currency: Currency) => {
-    setEditingCurrency(currency);
-    setFormData({
-      name: currency.name,
-      code: currency.code,
-      symbol: currency.symbol,
-      exchange_value: currency.exchange_value
-    });
-    setIsDialogOpen(true);
+  const getSortIcon = (column: string) => {
+    if (sortColumn !== column) {
+      return <ChevronUp className="h-4 w-4 opacity-0 group-hover:opacity-50" />;
+    }
+    return sortDirection === 'asc' 
+      ? <ChevronUp className="h-4 w-4" /> 
+      : <ChevronDown className="h-4 w-4" />;
+  };
+
+  const handleSearch = (value: string) => {
+    setSearchTerm(value);
+    // Debounce logic will handle the actual search
   };
 
   const handleDelete = async (id: number) => {
@@ -217,80 +179,10 @@ const Currencies: React.FC = () => {
     <div className="container mx-auto p-6 space-y-6">
       <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold">Quản lý Tiền tệ</h1>
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <DialogTrigger asChild>
-            <Button onClick={() => resetForm()}>
-              <Plus className="w-4 h-4 mr-2" />
-              Thêm tiền tệ
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>
-                {editingCurrency ? 'Chỉnh sửa tiền tệ' : 'Thêm tiền tệ mới'}
-              </DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <Label htmlFor="name">Tên tiền tệ *</Label>
-                <Input
-                  id="name"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="Ví dụ: Đồng Việt Nam"
-                  required
-                />
-              </div>
-              
-              <div>
-                <Label htmlFor="code">Mã tiền tệ *</Label>
-                <Input
-                  id="code"
-                  value={formData.code}
-                  onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                  placeholder="Ví dụ: VND"
-                  required
-                  maxLength={3}
-                />
-              </div>
-              <div>
-                <Label htmlFor="exchange_value">Tỷ giá *</Label>
-                <Input
-                  id="exchange_value"
-                  type="number"
-                  step="any"
-                  value={formData.exchange_value}
-                  onChange={(e) => setFormData({ ...formData, exchange_value: e.target.value })}
-                  placeholder="Ví dụ: 1.00"
-                  required
-                />
-              </div>
-              <div>
-                <Label htmlFor="symbol">Ký hiệu *</Label>
-                <Input
-                  id="symbol"
-                  value={formData.symbol}
-                  onChange={(e) => setFormData({ ...formData, symbol: e.target.value })}
-                  placeholder="Ví dụ: ₫"
-                  required
-                />
-              </div>
-              
-              <div className="flex justify-end space-x-2">
-                <Button 
-                  type="button" 
-                  variant="outline" 
-                  onClick={() => setIsDialogOpen(false)}
-                >
-                  Hủy
-                </Button>
-                <Button type="submit">
-                  {editingCurrency ? 'Cập nhật' : 'Tạo mới'}
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <Button>
+          <Plus className="w-4 h-4 mr-2" />
+          Thêm tiền tệ
+        </Button>
       </div>
 
       {/* Search and filters */}
@@ -355,11 +247,51 @@ const Currencies: React.FC = () => {
                 </colgroup>
                 <TableHeader className="bg-background shadow-sm">
                   <TableRow>
-                    <TableHead className="min-w-[120px]">Tên tiền tệ</TableHead>
-                    <TableHead className="min-w-[100px]">Mã</TableHead>
-                    <TableHead className="min-w-[120px]">Tỷ giá</TableHead>
-                    <TableHead className="min-w-[100px]">Ký hiệu</TableHead>
-                    <TableHead className="min-w-[120px]">Ngày tạo</TableHead>
+                    <TableHead 
+                      className="min-w-[120px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                      onClick={() => handleSort('name')}
+                    >
+                      <div className="flex items-center gap-2">
+                        Tên tiền tệ
+                        {getSortIcon('name')}
+                      </div>
+                    </TableHead>
+                    <TableHead 
+                      className="min-w-[100px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                      onClick={() => handleSort('code')}
+                    >
+                      <div className="flex items-center gap-2">
+                        Mã
+                        {getSortIcon('code')}
+                      </div>
+                    </TableHead>
+                    <TableHead 
+                      className="min-w-[120px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                      onClick={() => handleSort('exchange_value')}
+                    >
+                      <div className="flex items-center gap-2">
+                        Tỷ giá
+                        {getSortIcon('exchange_value')}
+                      </div>
+                    </TableHead>
+                    <TableHead 
+                      className="min-w-[100px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                      onClick={() => handleSort('symbol')}
+                    >
+                      <div className="flex items-center gap-2">
+                        Ký hiệu
+                        {getSortIcon('symbol')}
+                      </div>
+                    </TableHead>
+                    <TableHead 
+                      className="min-w-[120px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                      onClick={() => handleSort('createdAt')}
+                    >
+                      <div className="flex items-center gap-2">
+                        Ngày tạo
+                        {getSortIcon('createdAt')}
+                      </div>
+                    </TableHead>
                     <TableHead className="min-w-[120px] text-right">Thao tác</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -375,54 +307,120 @@ const Currencies: React.FC = () => {
                     <col style={{ width: '120px' }} />
                   </colgroup>
                   <TableBody>
-                  {currencies.map((currency) => (
-                    <TableRow key={currency.id}>
-                      <TableCell className="font-medium">{currency.name}</TableCell>
-                      <TableCell>
-                        <Badge variant="secondary">{currency.code}</Badge>
-                      </TableCell>
-                      <TableCell className="text-sm">{currency.exchange_value}</TableCell>
-                      <TableCell className="text-lg">{currency.symbol}</TableCell>
-                     
-                      <TableCell>{formatDate(currency.createdAt)}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end space-x-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleEdit(currency)}
-                          >
-                            <Edit className="w-4 h-4" />
-                          </Button>
-                          <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                              <Button variant="outline" size="sm">
-                                <Trash2 className="w-4 h-4" />
-                              </Button>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                              <AlertDialogHeader>
-                                <AlertDialogTitle>Xác nhận xóa</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                  Bạn có chắc chắn muốn xóa tiền tệ "{currency.name}"? 
-                                  Hành động này không thể hoàn tác.
-                                </AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                <AlertDialogCancel>Hủy</AlertDialogCancel>
-                                <AlertDialogAction 
-                                  onClick={() => handleDelete(currency.id)}
-                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  {currencies.map((currency) => {
+                    const isEditing = inlineEdit.editingRowId === currency.id;
+                    const rowEdits = inlineEdit.getRowEdits(currency.id) as any;
+                    
+                    return (
+                      <TableRow key={currency.id}>
+                        <TableCell className="font-medium">
+                          {isEditing ? (
+                            <Input
+                              value={rowEdits?.name ?? currency.name}
+                              onChange={(e) => inlineEdit.updateInlineEdit(currency.id, 'name', e.target.value)}
+                              className="h-8"
+                            />
+                          ) : (
+                            <span onDoubleClick={() => inlineEdit.startInlineEdit(currency)}>{currency.name}</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {isEditing ? (
+                            <Input
+                              value={rowEdits?.code ?? currency.code}
+                              onChange={(e) => inlineEdit.updateInlineEdit(currency.id, 'code', e.target.value)}
+                              className="h-8"
+                            />
+                          ) : (
+                            <Badge variant="secondary" onDoubleClick={() => inlineEdit.startInlineEdit(currency)} className="cursor-pointer">{currency.code}</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {isEditing ? (
+                            <Input
+                              type="number"
+                              step="0.01"
+                              value={rowEdits?.exchange_value ?? currency.exchange_value}
+                              onChange={(e) => inlineEdit.updateInlineEdit(currency.id, 'exchange_value', parseFloat(e.target.value) || 0)}
+                              className="h-8"
+                            />
+                          ) : (
+                            <span onDoubleClick={() => inlineEdit.startInlineEdit(currency)}>{currency.exchange_value}</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-lg">
+                          {isEditing ? (
+                            <Input
+                              value={rowEdits?.symbol ?? currency.symbol}
+                              onChange={(e) => inlineEdit.updateInlineEdit(currency.id, 'symbol', e.target.value)}
+                              className="h-8"
+                            />
+                          ) : (
+                            <span onDoubleClick={() => inlineEdit.startInlineEdit(currency)}>{currency.symbol}</span>
+                          )}
+                        </TableCell>
+                       
+                        <TableCell>{formatDate(currency.createdAt)}</TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end space-x-2">
+                            {isEditing ? (
+                              <>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => inlineEdit.saveInlineEdit(currency.id)}
                                 >
-                                  Xóa
-                                </AlertDialogAction>
-                              </AlertDialogFooter>
-                            </AlertDialogContent>
-                          </AlertDialog>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                                  <Check className="w-4 h-4" />
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => inlineEdit.cancelInlineEdit(currency.id)}
+                                >
+                                  <X className="w-4 h-4" />
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => inlineEdit.startInlineEdit(currency)}
+                                >
+                                  <Edit className="w-4 h-4" />
+                                </Button>
+                                <AlertDialog>
+                                  <AlertDialogTrigger asChild>
+                                    <Button variant="outline" size="sm">
+                                      <Trash2 className="w-4 h-4" />
+                                    </Button>
+                                  </AlertDialogTrigger>
+                                  <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                      <AlertDialogTitle>Xác nhận xóa</AlertDialogTitle>
+                                      <AlertDialogDescription>
+                                        Bạn có chắc chắn muốn xóa tiền tệ "{currency.name}"? 
+                                        Hành động này không thể hoàn tác.
+                                      </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                      <AlertDialogCancel>Hủy</AlertDialogCancel>
+                                      <AlertDialogAction 
+                                        onClick={() => handleDelete(currency.id)}
+                                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                      >
+                                        Xóa
+                                      </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                  </AlertDialogContent>
+                                </AlertDialog>
+                              </>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
 

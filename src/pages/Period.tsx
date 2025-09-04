@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Edit, Trash2, Calendar, Eye, TrendingUp, TrendingDown } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Calendar, Eye, TrendingUp, TrendingDown, Check, X, ChevronUp, ChevronDown } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -46,6 +46,7 @@ import {
   type PerformanceData
 } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { useInlineEdit } from '@/hooks/useInlineEdit';
 
 const Periods = () => {
   const [periods, setPeriods] = useState<Period[]>([]);
@@ -57,27 +58,134 @@ const Periods = () => {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [itemsPerPage, setItemsPerPage] = useState(10);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isPerformanceDialogOpen, setIsPerformanceDialogOpen] = useState(false);
-  const [editingPeriod, setEditingPeriod] = useState<Period | null>(null);
   const [selectedPeriod, setSelectedPeriod] = useState<Period | null>(null);
   const [performanceData, setPerformanceData] = useState<PeriodPerformanceResponse | null>(null);
   const navigate = useNavigate();
   const [loadingPerformance, setLoadingPerformance] = useState(false);
+  const { toast } = useToast();
+
+  // Form dialog states
+  const [isFormDialogOpen, setIsFormDialogOpen] = useState(false);
+  const [editingPeriod, setEditingPeriod] = useState<Period | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     start_date: '',
     end_date: '',
   });
-  const { toast } = useToast();
+  const [formLoading, setFormLoading] = useState(false);
+  const [sortColumn, setSortColumn] = useState<string>('createdAt');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
+  // Inline edit hook
+  const inlineEdit = useInlineEdit<Period>({
+    onUpdate: async (id, data) => {
+      // Ensure required fields are present
+      const updateData = {
+        name: data.name || '',
+        start_date: data.start_date || '',
+        end_date: data.end_date || '',
+      };
+      return await PeriodService.update(id, updateData);
+    },
+    onSuccess: () => {
+      fetchPeriods();
+    }
+  });
+
+  // Form handlers
+  const openCreateDialog = () => {
+    setEditingPeriod(null);
+    setFormData({
+      name: '',
+      start_date: '',
+      end_date: '',
+    });
+    setIsFormDialogOpen(true);
+  };
+
+  const openEditDialog = (period: Period) => {
+    setEditingPeriod(period);
+    setFormData({
+      name: period.name,
+      start_date: period.start_date,
+      end_date: period.end_date,
+    });
+    setIsFormDialogOpen(true);
+  };
+
+  const handleFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!formData.name.trim() || !formData.start_date || !formData.end_date) {
+      toast({
+        title: "Lỗi",
+        description: "Vui lòng điền đầy đủ thông tin",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (new Date(formData.start_date) >= new Date(formData.end_date)) {
+      toast({
+        title: "Lỗi",
+        description: "Ngày kết thúc phải sau ngày bắt đầu",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      setFormLoading(true);
+      const submitData = {
+        name: formData.name.trim(),
+        start_date: formData.start_date,
+        end_date: formData.end_date,
+      };
+
+      if (editingPeriod) {
+        // Update existing period
+        const response = await PeriodService.update(editingPeriod.id, submitData);
+        if (response.success) {
+          toast({
+            title: "Thành công",
+            description: "Cập nhật kỳ mục tiêu thành công",
+          });
+          setIsFormDialogOpen(false);
+          fetchPeriods();
+        }
+      } else {
+        // Create new period
+        const response = await PeriodService.create(submitData);
+        if (response.success) {
+          toast({
+            title: "Thành công",
+            description: "Tạo kỳ mục tiêu thành công",
+          });
+          setIsFormDialogOpen(false);
+          fetchPeriods();
+        }
+      }
+    } catch (error) {
+      toast({
+        title: "Lỗi",
+        description: error instanceof Error ? error.message : "Đã xảy ra lỗi",
+        variant: "destructive",
+      });
+    } finally {
+      setFormLoading(false);
+    }
+  };
 
   const fetchPeriods = async () => {
     try {
       setLoading(true);
       const params: any = {
         page,
-        limit: itemsPerPage,
+        limit: itemsPerPage === 0 ? undefined : itemsPerPage, // Khi itemsPerPage = 0, không gửi limit để lấy tất cả
         search: search || undefined,
+        sortBy: sortColumn,
+        sortOrder: sortDirection,
       };
       if (year && year !== 'all') params.year = parseInt(year);
       const response = await PeriodService.getAll(params);
@@ -93,7 +201,10 @@ const Periods = () => {
             setTotalPages(pagination.totalPages);
           }
           if ('itemsPerPage' in pagination) {
-            setItemsPerPage(pagination.itemsPerPage);
+            // Nếu đang ở chế độ "Tất cả", giữ nguyên itemsPerPage = 0
+            if (itemsPerPage !== 0) {
+              setItemsPerPage(pagination.itemsPerPage);
+            }
           }
         }
       }
@@ -137,6 +248,14 @@ const Periods = () => {
     fetchPeriods();
   }, [page]);
 
+  // Fetch periods when itemsPerPage changes
+  useEffect(() => {
+    if (page !== 1) {
+      setPage(1); // Reset to first page when changing items per page
+    }
+    fetchPeriods();
+  }, [itemsPerPage]);
+
   // Debounce search effect - chỉ gọi khi search hoặc year thay đổi
   useEffect(() => {
     if (search === '' && (year === 'all' || !year)) {
@@ -151,53 +270,27 @@ const Periods = () => {
     return () => clearTimeout(timer);
   }, [search, year]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Fetch periods when sort changes
+  useEffect(() => {
+    fetchPeriods();
+  }, [sortColumn, sortDirection]);
 
-    try {
-      if (editingPeriod) {
-        const response = await PeriodService.update(editingPeriod.id, formData);
-        if (response.success) {
-          toast({
-            title: "Thành công",
-            description: "Cập nhật kỳ mục tiêu thành công",
-          });
-        }
-      } else {
-        const response = await PeriodService.create(formData);
-        if (response.success) {
-          toast({
-            title: "Thành công",
-            description: "Tạo kỳ mục tiêu thành công",
-          });
-        }
-      }
-
-      setIsDialogOpen(false);
-      setEditingPeriod(null);
-      setFormData({
-        name: '',
-        start_date: '',
-        end_date: '',
-      });
-      fetchPeriods();
-    } catch (error) {
-      toast({
-        title: "Lỗi",
-        description: error instanceof Error ? error.message : "Đã xảy ra lỗi",
-        variant: "destructive",
-      });
+  const handleSort = (column: string) => {
+    if (sortColumn === column) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortColumn(column);
+      setSortDirection('asc');
     }
   };
 
-  const handleEdit = (period: Period) => {
-    setEditingPeriod(period);
-    setFormData({
-      name: period.name,
-      start_date: period.start_date,
-      end_date: period.end_date,
-    });
-    setIsDialogOpen(true);
+  const getSortIcon = (column: string) => {
+    if (sortColumn !== column) {
+      return <ChevronUp className="h-4 w-4 opacity-0 group-hover:opacity-50" />;
+    }
+    return sortDirection === 'asc' 
+      ? <ChevronUp className="h-4 w-4" /> 
+      : <ChevronDown className="h-4 w-4" />;
   };
 
   const handleDelete = async (id: number) => {
@@ -219,15 +312,6 @@ const Periods = () => {
         variant: "destructive",
       });
     }
-  };
-
-  const resetForm = () => {
-    setEditingPeriod(null);
-    setFormData({
-      name: '',
-      start_date: '',
-      end_date: '',
-    });
   };
 
   const handlePageChange = (newPage: number) => {
@@ -347,65 +431,10 @@ const Periods = () => {
             Quản lý các kỳ mục tiêu tài chính trong hệ thống
           </p>
         </div>
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <DialogTrigger asChild>
-            <Button onClick={resetForm}>
-              <Plus className="h-4 w-4 mr-2" />
-              Thêm kỳ mục tiêu
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-[425px]">
-            <form onSubmit={handleSubmit}>
-              <DialogHeader>
-                <DialogTitle>
-                  {editingPeriod ? 'Sửa kỳ mục tiêu' : 'Thêm kỳ mục tiêu mới'}
-                </DialogTitle>
-                <DialogDescription>
-                  {editingPeriod
-                    ? 'Cập nhật thông tin kỳ mục tiêu'
-                    : 'Nhập thông tin để tạo kỳ mục tiêu mới'}
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="name">Tên kỳ mục tiêu</Label>
-                  <Input
-                    id="name"
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder="Ví dụ: Kỳ 1 - Tháng 1/2024"
-                    required
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="start_date">Ngày bắt đầu</Label>
-                  <Input
-                    id="start_date"
-                    type="date"
-                    value={formData.start_date}
-                    onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="end_date">Ngày kết thúc</Label>
-                  <Input
-                    id="end_date"
-                    type="date"
-                    value={formData.end_date}
-                    onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
-                    required
-                  />
-                </div>
-              </div>
-              <DialogFooter>
-                <Button type="submit">
-                  {editingPeriod ? 'Cập nhật' : 'Tạo mới'}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <Button onClick={openCreateDialog}>
+          <Plus className="h-4 w-4 mr-2" />
+          Thêm kỳ mục tiêu
+        </Button>
       </div>
 
       {/* Performance Dialog */}
@@ -566,6 +595,79 @@ const Periods = () => {
         </DialogContent>
       </Dialog>
 
+      {/* Create/Update Form Dialog */}
+      <Dialog open={isFormDialogOpen} onOpenChange={setIsFormDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {editingPeriod ? 'Cập nhật kỳ mục tiêu' : 'Thêm kỳ mục tiêu mới'}
+            </DialogTitle>
+            <DialogDescription>
+              {editingPeriod 
+                ? 'Cập nhật thông tin kỳ mục tiêu' 
+                : 'Tạo kỳ mục tiêu mới trong hệ thống'
+              }
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleFormSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="name">Tên kỳ mục tiêu *</Label>
+              <Input
+                id="name"
+                value={formData.name}
+                onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                placeholder="Nhập tên kỳ mục tiêu"
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="start_date">Ngày bắt đầu *</Label>
+              <Input
+                id="start_date"
+                type="date"
+                value={formData.start_date}
+                onChange={(e) => setFormData(prev => ({ ...prev, start_date: e.target.value }))}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="end_date">Ngày kết thúc *</Label>
+              <Input
+                id="end_date"
+                type="date"
+                value={formData.end_date}
+                onChange={(e) => setFormData(prev => ({ ...prev, end_date: e.target.value }))}
+                required
+              />
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsFormDialogOpen(false)}
+                disabled={formLoading}
+              >
+                Hủy
+              </Button>
+              <Button type="submit" disabled={formLoading}>
+                {formLoading ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                    {editingPeriod ? 'Đang cập nhật...' : 'Đang tạo...'}
+                  </>
+                ) : (
+                  editingPeriod ? 'Cập nhật' : 'Tạo mới'
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -605,7 +707,7 @@ const Periods = () => {
                     />
                   </div>
                   <SelectItem value="all">Tất cả năm</SelectItem>
-                  {Array.from({ length: 11 }, (_, i) => (new Date().getFullYear() - i).toString())
+                  {Array.from({ length: 21 }, (_, i) => (new Date().getFullYear() - 10 + i).toString())
                     .filter(y => !yearSearch || y.includes(yearSearch))
                     .map(y => (
                       <SelectItem key={y} value={y}>{y}</SelectItem>
@@ -626,11 +728,43 @@ const Periods = () => {
                 <Table className="w-full" style={{ tableLayout: 'fixed' }}>
                   <TableHeader className="bg-background shadow-sm">
                     <TableRow>
-                      <TableHead className="min-w-[150px]">Tên kỳ mục tiêu</TableHead>
-                      <TableHead className="min-w-[120px]">Ngày bắt đầu</TableHead>
-                      <TableHead className="min-w-[120px]">Ngày kết thúc</TableHead>
+                      <TableHead 
+                        className="min-w-[150px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                        onClick={() => handleSort('name')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Tên kỳ mục tiêu
+                          {getSortIcon('name')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                        onClick={() => handleSort('start_date')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Ngày bắt đầu
+                          {getSortIcon('start_date')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                        onClick={() => handleSort('end_date')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Ngày kết thúc
+                          {getSortIcon('end_date')}
+                        </div>
+                      </TableHead>
                       <TableHead className="min-w-[120px]">Thời gian</TableHead>
-                      <TableHead className="min-w-[120px]">Ngày tạo</TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                        onClick={() => handleSort('createdAt')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Ngày tạo
+                          {getSortIcon('createdAt')}
+                        </div>
+                      </TableHead>
                       <TableHead className="min-w-[120px] text-right">Thao tác</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -650,16 +784,66 @@ const Periods = () => {
                 ) : (
                   periods.map((period) => (
                     <TableRow key={period.id}>
-                      <TableCell className="font-medium">{period.name}</TableCell>
-                      <TableCell>
-                        {new Date(period.start_date).toLocaleDateString('vi-VN')}
+                      <TableCell className="font-medium">
+                        {inlineEdit.editingRowId === period.id ? (
+                          <Input
+                            value={(inlineEdit.getRowEdits(period.id) as any).name ?? period.name}
+                            onChange={(e) => inlineEdit.updateInlineEdit(period.id, 'name', e.target.value)}
+                            className="h-8"
+                          />
+                        ) : (
+                          <span
+                            className="cursor-pointer hover:text-blue-600"
+                            onDoubleClick={() => inlineEdit.startInlineEdit(period)}
+                          >
+                            {period.name}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell>
-                        {new Date(period.end_date).toLocaleDateString('vi-VN')}
+                        {inlineEdit.editingRowId === period.id ? (
+                          <Input
+                            type="date"
+                            value={(inlineEdit.getRowEdits(period.id) as any).start_date ?? period.start_date}
+                            onChange={(e) => inlineEdit.updateInlineEdit(period.id, 'start_date', e.target.value)}
+                            className="h-8"
+                          />
+                        ) : (
+                          <span
+                            className="cursor-pointer hover:text-blue-600"
+                            onDoubleClick={() => inlineEdit.startInlineEdit(period)}
+                          >
+                            {new Date(period.start_date).toLocaleDateString('vi-VN')}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {inlineEdit.editingRowId === period.id ? (
+                          <Input
+                            type="date"
+                            value={(inlineEdit.getRowEdits(period.id) as any).end_date ?? period.end_date}
+                            onChange={(e) => inlineEdit.updateInlineEdit(period.id, 'end_date', e.target.value)}
+                            className="h-8"
+                          />
+                        ) : (
+                          <span
+                            className="cursor-pointer hover:text-blue-600"
+                            onDoubleClick={() => inlineEdit.startInlineEdit(period)}
+                          >
+                            {new Date(period.end_date).toLocaleDateString('vi-VN')}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell>
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                          {formatPeriodDuration(period.start_date, period.end_date)}
+                          {formatPeriodDuration(
+                            inlineEdit.editingRowId === period.id
+                              ? ((inlineEdit.getRowEdits(period.id) as any).start_date ?? period.start_date)
+                              : period.start_date,
+                            inlineEdit.editingRowId === period.id
+                              ? ((inlineEdit.getRowEdits(period.id) as any).end_date ?? period.end_date)
+                              : period.end_date
+                          )}
                         </span>
                       </TableCell>
                       <TableCell>
@@ -675,20 +859,45 @@ const Periods = () => {
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleEdit(period)}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => handleDelete(period.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          {inlineEdit.editingRowId === period.id ? (
+                            <>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => inlineEdit.saveInlineEdit(period.id)}
+                                disabled={inlineEdit.loading}
+                              >
+                                <Check className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => inlineEdit.cancelInlineEdit(period.id)}
+                                disabled={inlineEdit.loading}
+                              >
+                                <X className="h-4 w-4" />
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                             
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openEditDialog(period)}
+                                title="Chỉnh sửa chi tiết"
+                              >
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                onClick={() => handleDelete(period.id)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -750,8 +959,8 @@ const Periods = () => {
                       <Select
                         value={itemsPerPage === 0 ? '0' : String(itemsPerPage)}
                         onValueChange={(value) => {
-                          const v = parseInt(value, 10);
-                          setItemsPerPage(isNaN(v) ? 0 : v);
+                          const v = value === '0' ? 0 : parseInt(value, 10);
+                          setItemsPerPage(v);
                         }}
                       >
                         <SelectTrigger className="w-28 h-8">

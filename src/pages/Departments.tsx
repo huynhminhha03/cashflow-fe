@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Edit, Trash2, Building2 } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Building2, Check, X, ChevronUp, ChevronDown } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -39,6 +39,7 @@ import {
 } from '@/components/ui/select';
 import { DepartmentService, type Department } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { useInlineEdit } from '@/hooks/useInlineEdit';
 
 const Departments = () => {
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -50,8 +51,8 @@ const Departments = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingDepartment, setEditingDepartment] = useState<Department | null>(null);
-  const [editingRowId, setEditingRowId] = useState<number | null>(null);
-  const [rowEdits, setRowEdits] = useState<Record<number, Partial<Department>>>({});
+  const [sortColumn, setSortColumn] = useState<string>('name');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [formData, setFormData] = useState({
     name: '',
     code_department: '',
@@ -61,20 +62,28 @@ const Departments = () => {
   });
   const { toast } = useToast();
 
+  // Inline edit hook
+  const inlineEdit = useInlineEdit<Department>({
+    onUpdate: async (id, data) => {
+      return await DepartmentService.update(id, data);
+    },
+    onSuccess: () => {
+      fetchDepartments();
+    }
+  });
+
   const fetchDepartments = async () => {
     try {
       setLoading(true);
       const params: any = { page };
-      // If user selected a positive itemsPerPage, use it. If they selected 0 ("Tất cả")
-      // and we already know the total, request total so the backend returns all items.
-      // Fallback: if total is not known yet, omit limit and let backend decide.
+      // Khi itemsPerPage = 0, không gửi limit để lấy tất cả
       if (itemsPerPage > 0) {
         params.limit = itemsPerPage;
-      } else if (itemsPerPage === 0 && total > 0) {
-        // request all known items
-        params.limit = total;
       }
       if (search) params.search = search;
+      // Add sort parameters
+      params.sortBy = sortColumn;
+      params.sortOrder = sortDirection;
       const response = await DepartmentService.getAll(params);
 
       if (response.success) {
@@ -88,10 +97,7 @@ const Departments = () => {
           if ('totalPages' in pagination) {
             setTotalPages(pagination.totalPages);
           }
-          // Only update itemsPerPage from server when the user didn't explicitly
-          // choose the "Tất cả" option (itemsPerPage === 0). This preserves the
-          // user's selection of "Tất cả" rather than being overwritten by the
-          // server's pagination response.
+          // Nếu đang ở chế độ "Tất cả", giữ nguyên itemsPerPage = 0
           if ('itemsPerPage' in pagination && itemsPerPage !== 0) {
             setItemsPerPage(pagination.itemsPerPage);
           }
@@ -113,6 +119,31 @@ const Departments = () => {
     setPage(1);
     fetchDepartments();
   }, [itemsPerPage]);
+
+  // Refetch when sort changes
+  useEffect(() => {
+    fetchDepartments();
+  }, [sortColumn, sortDirection]);
+
+  const handleSort = (column: string) => {
+    if (sortColumn === column) {
+      // Toggle direction if same column
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      // Set new column with asc direction
+      setSortColumn(column);
+      setSortDirection('asc');
+    }
+  };
+
+  const getSortIcon = (column: string) => {
+    if (sortColumn !== column) {
+      return <ChevronUp className="h-4 w-4 opacity-30" />;
+    }
+    return sortDirection === 'asc' ? 
+      <ChevronUp className="h-4 w-4" /> : 
+      <ChevronDown className="h-4 w-4" />;
+  };
 
 
   // Debounce search effect
@@ -176,62 +207,6 @@ const Departments = () => {
       address_code: department.address_code,
     });
     setIsDialogOpen(true);
-  };
-
-  // Inline editing handlers (double-click to edit)
-  const handleStartInlineEdit = (department: Department) => {
-    setEditingRowId(department.id);
-    setRowEdits((s) => ({
-      ...s,
-      [department.id]: {
-        name: department.name,
-        code_department: department.code_department,
-        composite_code: department.composite_code,
-        address: department.address,
-        address_code: department.address_code,
-      },
-    }));
-  };
-
-  const handleInlineChange = (id: number, field: keyof Department, value: any) => {
-    setRowEdits((s) => ({
-      ...s,
-      [id]: { ...(s[id] || {}), [field]: value },
-    }));
-  };
-
-  const handleInlineCancel = (id: number) => {
-    setEditingRowId((cur) => (cur === id ? null : cur));
-    setRowEdits((s) => {
-      const copy = { ...s };
-      delete copy[id];
-      return copy;
-    });
-  };
-
-  const handleInlineSave = async (id: number) => {
-    const edits = rowEdits[id];
-    if (!edits) return;
-    try {
-      setLoading(true);
-      const response: any = await DepartmentService.update(id, edits);
-      if (response.success) {
-        // update local list with returned item if present
-        const updated = (response.data && (response.data.department || response.data.department)) || edits;
-        setDepartments((prev) => prev.map((d) => (d.id === id ? { ...d, ...(updated as any) } : d)));
-        setEditingRowId(null);
-        setRowEdits((s) => {
-          const copy = { ...s };
-          delete copy[id];
-          return copy;
-        });
-        toast({ title: 'Thành công', description: 'Cập nhật phòng ban thành công' });
-      }
-    } catch (error) {
-      toast({ title: 'Lỗi', description: error instanceof Error ? error.message : 'Đã xảy ra lỗi', variant: 'destructive' });
-    } finally {
-      setLoading(false);
-    }
   };
 
   const handleDelete = async (id: number) => {
@@ -391,16 +366,6 @@ const Departments = () => {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="composite_code">Mã tổng hợp</Label>
-                  <Input
-                    id="composite_code"
-                    value={formData.composite_code}
-                    onChange={(e) => setFormData({ ...formData, composite_code: e.target.value })}
-                    placeholder="Ví dụ: ACC-HQ-001"
-                    required
-                  />
-                </div>
-                <div className="grid gap-2">
                   <Label htmlFor="address">Địa chỉ</Label>
                   <Input
                     id="address"
@@ -417,6 +382,16 @@ const Departments = () => {
                     value={formData.address_code}
                     onChange={(e) => setFormData({ ...formData, address_code: e.target.value })}
                     placeholder="Ví dụ: HCM-Q7-001"
+                    required
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="composite_code">Mã tổng hợp</Label>
+                  <Input
+                    id="composite_code"
+                    value={formData.composite_code}
+                    onChange={(e) => setFormData({ ...formData, composite_code: e.target.value })}
+                    placeholder="Ví dụ: ACC-HQ-001"
                     required
                   />
                 </div>
@@ -474,11 +449,51 @@ const Departments = () => {
                   </colgroup>
                   <TableHeader className="bg-background shadow-sm">
                     <TableRow>
-                      <TableHead className="min-w-[160px]">Tên phòng ban</TableHead>
-                      <TableHead className="min-w-[120px]">Mã địa chỉ</TableHead>
-                      <TableHead className="min-w-[120px]">Mã phòng ban</TableHead>
-                      <TableHead className="min-w-[140px]">Mã tổng hợp</TableHead>
-                      <TableHead className="min-w-[200px]">Địa chỉ</TableHead>
+                      <TableHead 
+                        className="min-w-[160px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('name')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Tên phòng ban
+                          {getSortIcon('name')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('address_code')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Mã địa chỉ
+                          {getSortIcon('address_code')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('code_department')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Mã phòng ban
+                          {getSortIcon('code_department')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[140px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('composite_code')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Mã tổng hợp
+                          {getSortIcon('composite_code')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[200px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('address')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Địa chỉ
+                          {getSortIcon('address')}
+                        </div>
+                      </TableHead>
                       <TableHead className="min-w-[120px] text-right">Thao tác</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -507,69 +522,113 @@ const Departments = () => {
                       </TableRow>
                     ) : (
                       departments.map((dept) => (
-                        <TableRow key={dept.id} onDoubleClick={() => handleStartInlineEdit(dept)}>
+                        <TableRow key={dept.id}>
                           <TableCell className="font-medium">
-                            {editingRowId === dept.id ? (
+                            {inlineEdit.editingRowId === dept.id ? (
                               <Input
-                                value={(rowEdits[dept.id]?.name as string) ?? dept.name}
-                                onChange={(e) => handleInlineChange(dept.id, 'name', e.target.value)}
+                                value={(inlineEdit.getRowEdits(dept.id) as any).name ?? dept.name}
+                                onChange={(e) => inlineEdit.updateInlineEdit(dept.id, 'name', e.target.value)}
+                                className="h-8"
                               />
                             ) : (
-                              dept.name
+                              <span
+                                className="cursor-pointer hover:text-blue-600"
+                                onDoubleClick={() => inlineEdit.startInlineEdit(dept)}
+                              >
+                                {dept.name}
+                              </span>
                             )}
                           </TableCell>
                           <TableCell>
-                            {editingRowId === dept.id ? (
+                            {inlineEdit.editingRowId === dept.id ? (
                               <Input
-                                value={(rowEdits[dept.id]?.address_code as string) ?? dept.address_code}
-                                onChange={(e) => handleInlineChange(dept.id, 'address_code', e.target.value)}
+                                value={(inlineEdit.getRowEdits(dept.id) as any).address_code ?? dept.address_code}
+                                onChange={(e) => inlineEdit.updateInlineEdit(dept.id, 'address_code', e.target.value)}
+                                className="h-8"
                               />
                             ) : (
-                              dept.address_code
+                              <span
+                                className="cursor-pointer hover:text-blue-600"
+                                onDoubleClick={() => inlineEdit.startInlineEdit(dept)}
+                              >
+                                {dept.address_code}
+                              </span>
                             )}
                           </TableCell>
                           <TableCell>
-                            {editingRowId === dept.id ? (
+                            {inlineEdit.editingRowId === dept.id ? (
                               <Input
-                                value={(rowEdits[dept.id]?.code_department as string) ?? dept.code_department}
-                                onChange={(e) => handleInlineChange(dept.id, 'code_department', e.target.value)}
+                                value={(inlineEdit.getRowEdits(dept.id) as any).code_department ?? dept.code_department}
+                                onChange={(e) => inlineEdit.updateInlineEdit(dept.id, 'code_department', e.target.value)}
+                                className="h-8"
                               />
                             ) : (
-                              dept.code_department
+                              <span
+                                className="cursor-pointer hover:text-blue-600"
+                                onDoubleClick={() => inlineEdit.startInlineEdit(dept)}
+                              >
+                                {dept.code_department}
+                              </span>
                             )}
                           </TableCell>
                           <TableCell>
-                            {editingRowId === dept.id ? (
+                            {inlineEdit.editingRowId === dept.id ? (
                               <Input
-                                value={(rowEdits[dept.id]?.composite_code as string) ?? dept.composite_code}
-                                onChange={(e) => handleInlineChange(dept.id, 'composite_code', e.target.value)}
+                                value={(inlineEdit.getRowEdits(dept.id) as any).composite_code ?? dept.composite_code}
+                                onChange={(e) => inlineEdit.updateInlineEdit(dept.id, 'composite_code', e.target.value)}
+                                className="h-8"
                               />
                             ) : (
-                              dept.composite_code
+                              <span
+                                className="cursor-pointer hover:text-blue-600"
+                                onDoubleClick={() => inlineEdit.startInlineEdit(dept)}
+                              >
+                                {dept.composite_code}
+                              </span>
                             )}
                           </TableCell>
                           <TableCell>
-                            {editingRowId === dept.id ? (
+                            {inlineEdit.editingRowId === dept.id ? (
                               <Input
-                                value={(rowEdits[dept.id]?.address as string) ?? dept.address}
-                                onChange={(e) => handleInlineChange(dept.id, 'address', e.target.value)}
+                                value={(inlineEdit.getRowEdits(dept.id) as any).address ?? dept.address}
+                                onChange={(e) => inlineEdit.updateInlineEdit(dept.id, 'address', e.target.value)}
+                                className="h-8"
                               />
                             ) : (
-                              dept.address
+                              <span
+                                className="cursor-pointer hover:text-blue-600"
+                                onDoubleClick={() => inlineEdit.startInlineEdit(dept)}
+                              >
+                                {dept.address}
+                              </span>
                             )}
                           </TableCell>
                           <TableCell className="text-right">
-                            {editingRowId === dept.id ? (
+                            {inlineEdit.editingRowId === dept.id ? (
                               <div className="flex items-center justify-end gap-2">
-                                <Button size="sm" onClick={() => handleInlineSave(dept.id)}>Lưu</Button>
-                                <Button size="sm" variant="outline" onClick={() => handleInlineCancel(dept.id)}>Hủy</Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => inlineEdit.saveInlineEdit(dept.id)}
+                                  disabled={inlineEdit.loading}
+                                >
+                                  <Check className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => inlineEdit.cancelInlineEdit(dept.id)}
+                                  disabled={inlineEdit.loading}
+                                >
+                                  <X className="h-4 w-4" />
+                                </Button>
                               </div>
                             ) : (
                               <div className="flex items-center justify-end gap-2">
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => handleEdit(dept)}
+                                  onClick={() => inlineEdit.startInlineEdit(dept)}
                                 >
                                   <Edit className="h-4 w-4" />
                                 </Button>
@@ -642,8 +701,8 @@ const Departments = () => {
                       <Select
                         value={itemsPerPage === 0 ? '0' : String(itemsPerPage)}
                         onValueChange={(value) => {
-                          const v = parseInt(value, 10);
-                          setItemsPerPage(isNaN(v) ? 0 : v);
+                          const v = value === '0' ? 0 : parseInt(value, 10);
+                          setItemsPerPage(v);
                         }}
                       >
                         <SelectTrigger className="w-28 h-8">

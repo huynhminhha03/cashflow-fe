@@ -236,6 +236,7 @@ export interface Budget {
   budget_type_id: number;
   department_id?: number;
   target_report: 'revenue' | 'expense';
+  position: number;
   BudgetType?: BudgetType;
   createdAt: string;
   updatedAt: string;
