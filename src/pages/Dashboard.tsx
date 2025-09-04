@@ -22,20 +22,24 @@ const Dashboard = () => {
   const [renameModalOpen, setRenameModalOpen] = React.useState(false);
   const [renameTabKey, setRenameTabKey] = React.useState(null);
   const [renameValue, setRenameValue] = React.useState("");
+  const [renamePosition, setRenamePosition] = React.useState<number>(0);
 
   const handleRenameTab = (tab) => {
     setRenameTabKey(tab.key);
     setRenameValue(tab.label);
+    setRenamePosition(tab.position ?? 0);
     setRenameModalOpen(true);
   };
 
   const handleRenameConfirm = () => {
     if (renameTabKey && renameValue.trim()) {
       editTabLabel(renameTabKey, renameValue.trim());
+      editTabPosition(renameTabKey, renamePosition);
     }
     setRenameModalOpen(false);
     setRenameTabKey(null);
     setRenameValue("");
+    setRenamePosition(0);
   };
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -617,23 +621,55 @@ const Dashboard = () => {
     },
   ] : [];
 
-  // Tab list cho phép chỉnh sửa
-  const [tabList, setTabList] = useState([
-    { key: 'cashflow', label: 'Thống kê dòng tiền theo loại' },
-    { key: 'statsByCL', label: 'Thống kê giao dịch theo dòng tiền' },
-    { key: 'statsByCFMonth', label: 'Thống kê dòng tiền theo tháng' },
-    { key: 'budget', label: 'Hiệu suất sử dụng ngân sách' },
-    { key: 'statsByBudget', label: 'Thống kê giao dịch theo ngân sách' },
-    { key: 'statsByBudgetMonth', label: 'Thống kê ngân sách theo tháng' },
-  ]);
+  // Tab list
+  const defaultTabs = [
+    { key: 'cashflow', label: 'Thống kê dòng tiền theo loại', position: 1 },
+    { key: 'statsByCL', label: 'Thống kê giao dịch theo dòng tiền', position: 2 },
+    { key: 'statsByCFMonth', label: 'Thống kê dòng tiền theo tháng', position: 3 },
+    { key: 'budget', label: 'Hiệu suất sử dụng ngân sách', position: 4 },
+    { key: 'statsByBudget', label: 'Thống kê giao dịch theo ngân sách', position: 5 },
+    { key: 'statsByBudgetMonth', label: 'Thống kê ngân sách theo tháng', position: 6 },
+  ];
 
+  const getTabsFromStorage = () => {
+    const stored = localStorage.getItem('dashboardTabs');
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored);
+        const merged = defaultTabs.map(def => {
+          const found = parsed.find(t => t.key === def.key);
+          return found ? { ...def, ...found } : def;
+        });
+        return merged;
+      } catch {
+        return defaultTabs;
+      }
+    }
+    return defaultTabs;
+  };
+
+  const [tabList, setTabList] = useState(() => getTabsFromStorage());
+
+  // Lưu tabList vào localStorage mỗi khi thay đổi
+  useEffect(() => {
+    localStorage.setItem('dashboardTabs', JSON.stringify(tabList));
+  }, [tabList]);
+
+  const sortedTabList = [...tabList].sort((a, b) => a.position - b.position);
   const [activeTab, setActiveTab] = useState('cashflow');
 
-  // Hàm chỉnh sửa tên tab
   const editTabLabel = (key: string, newLabel: string) => {
     setTabList(prev =>
       prev.map(tab =>
         tab.key === key ? { ...tab, label: newLabel } : tab
+      )
+    );
+  };
+
+  const editTabPosition = (key: string, newPosition: number) => {
+    setTabList(prev =>
+      prev.map(tab =>
+        tab.key === key ? { ...tab, position: newPosition } : tab
       )
     );
   };
@@ -807,7 +843,7 @@ const Dashboard = () => {
           {/* Scrollable tab list wrapper: limits width to container and enables horizontal scroll when tabs overflow */}
           <div className="w-full overflow-x-auto">
             <TabsList className="inline-flex gap-2 min-w-max px-1">
-            {tabList.map(tab => (
+            {sortedTabList.map(tab => (
               <TabsTrigger
                 key={tab.key}
                 value={tab.key}
@@ -850,9 +886,9 @@ const Dashboard = () => {
                       <Table>
                         <TableHeader>
                           <TableRow className="bg-gray-50">
-                            <TableHead className="text-left font-semibold">Kỳ</TableHead>
-                            <TableHead className="text-right font-semibold">Số tiền</TableHead>
-                            <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
+                            <TableHead className="text-left font-semibold" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>Kỳ</TableHead>
+                            <TableHead className="text-right font-semibold" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>Số tiền</TableHead>
+                            <TableHead className="text-right font-semibold" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>Số giao dịch</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -869,8 +905,9 @@ const Dashboard = () => {
                               role="button"
                               aria-label={`Giao dịch kỳ ${trend.period}`}>
                               <TableCell className="font-medium">{trend.period}</TableCell>
-                              <TableCell className="text-right text-green-700">{formatCurrency(trend.totalAmount)}</TableCell>
-                              <TableCell className="text-right">{trend.transactionCount} {t('common.items')}</TableCell>
+                              <TableCell className="font-medium" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>{trend.period}</TableCell>
+                              <TableCell className="text-right text-green-700" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>{formatCurrency(trend.totalAmount)}</TableCell>
+                              <TableCell className="text-right" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>{trend.transactionCount} {t('common.items')}</TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
@@ -952,9 +989,9 @@ const Dashboard = () => {
                       <Table style={{ transform: 'scaleY(-1)' }}>
                         <TableHeader>
                           <TableRow className="bg-gray-50">
-                            <TableHead className="text-left font-semibold">Tên ngân sách</TableHead>
-                            <TableHead className="text-right font-semibold">Tổng số tiền</TableHead>
-                            <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
+                            <TableHead className="text-left font-semibold" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>Tên ngân sách</TableHead>
+                            <TableHead className="text-right font-semibold" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>Tổng số tiền</TableHead>
+                            <TableHead className="text-right font-semibold" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>Số giao dịch</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -976,7 +1013,7 @@ const Dashboard = () => {
                                   openTransactionDialog({ budget_id: budgetId });
                                 }
                               }}>
-                                <TableCell>
+                                <TableCell style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>
                                   <button
                                     aria-label={isCollapsed ? 'collapse' : 'expand'}
                                     className="mr-2 text-sm p-1 rounded hover:bg-muted"
@@ -993,8 +1030,8 @@ const Dashboard = () => {
                                     <div className="text-xs text-muted-foreground">Trung bình: {formatCurrency(item.averageAmount)}</div>
                                   )}
                                 </TableCell>
-                                <TableCell className="text-right text-orange-700">{formatCurrency(item.totalAmount ?? item.totalSpent ?? 0)}</TableCell>
-                                <TableCell className="text-right">{item.transactionCount ?? 0} {t('common.items')}</TableCell>
+                                <TableCell className="text-right text-orange-700" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>{formatCurrency(item.totalAmount ?? item.totalSpent ?? 0)}</TableCell>
+                                <TableCell className="text-right" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>{item.transactionCount ?? 0} {t('common.items')}</TableCell>
                               </TableRow>
                             );
 
@@ -1045,16 +1082,16 @@ const Dashboard = () => {
                     <Table>
                       <TableHeader>
                         <TableRow className="bg-gray-50">
-                          <TableHead className="text-left font-semibold">Tên dòng tiền</TableHead>
-                          <TableHead className="text-left font-semibold">Mã</TableHead>
-                          <TableHead className="text-left font-semibold">Phòng ban</TableHead>
+                          <TableHead className="text-left font-semibold" style={{ whiteSpace: 'nowrap', minWidth: 80, width: 80 }}>Tên dòng tiền</TableHead>
+                          <TableHead className="text-left font-semibold" style={{ whiteSpace: 'nowrap', minWidth: 80, width: 80 }}>Mã</TableHead>
+                          <TableHead className="text-left font-semibold" style={{ whiteSpace: 'nowrap', minWidth: 80, width: 80 }}>Phòng ban</TableHead>
                           {/* Month columns 1..12 */}
                           {Array.from({ length: 12 }).map((_, i) => (
-                            <TableHead key={`mth-head-${i + 1}`} className="text-right font-semibold">Tháng {i + 1}</TableHead>
+                            <TableHead key={`mth-head-${i + 1}`} className="text-right font-semibold" style={{ whiteSpace: 'nowrap', minWidth: 80, width: 80 }}>Tháng {i + 1}</TableHead>
                           ))}
-                          <TableHead className="text-right font-semibold">Tổng (Năm)</TableHead>
-                          <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
-                          <TableHead className="text-right font-semibold">Trung bình</TableHead>
+                          <TableHead className="text-right font-semibold" style={{ whiteSpace: 'nowrap', minWidth: 80, width: 80 }}>Tổng (Năm)</TableHead>
+                          <TableHead className="text-right font-semibold" style={{ whiteSpace: 'nowrap', minWidth: 80, width: 80 }}>Số giao dịch</TableHead>
+                          <TableHead className="text-right font-semibold" style={{ whiteSpace: 'nowrap', minWidth: 80, width: 80 }}>Trung bình</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -1149,7 +1186,7 @@ const Dashboard = () => {
                                       const mVal = childMonthlyMap.get(mIdx);
                                       const amt = mVal ? (mVal.totalAmount ?? mVal.amount ?? 0) : 0;
                                       return (
-                                        <TableCell key={`child-${childKey}-m-${mIdx}`} className="text-right text-sm text-muted-foreground">{mVal ? formatCurrency(amt) : '-'}</TableCell>
+                                        <TableCell key={`child-${childKey}-m-${mIdx}`} className="text-right text-sm text-muted-foreground" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>{mVal ? formatCurrency(amt) : '-'}</TableCell>
                                       );
                                     })}
                                     <TableCell className="text-right text-teal-500">{formatCurrency(childTotal)}</TableCell>
@@ -1188,14 +1225,14 @@ const Dashboard = () => {
                     <Table>
                       <TableHeader>
                         <TableRow className="bg-gray-50">
-                          <TableHead className="text-left font-semibold">Tên ngân sách</TableHead>
-                          <TableHead className="text-left font-semibold">Mã</TableHead>
+                          <TableHead className="text-left font-semibold" style={{ whiteSpace: 'nowrap', minWidth: 80, width: 80 }}>Tên ngân sách</TableHead>
+                          <TableHead className="text-left font-semibold" style={{ whiteSpace: 'nowrap', minWidth: 80, width: 80 }}>Mã</TableHead>
                           {/* Month columns 1..12 */}
                           {Array.from({ length: 12 }).map((_, i) => (
-                            <TableHead key={`bud-mth-head-${i + 1}`} className="text-right font-semibold">Tháng {i + 1}</TableHead>
+                            <TableHead key={`bud-mth-head-${i + 1}`} className="text-right font-semibold" style={{ whiteSpace: 'nowrap', minWidth: 100, width: 100, maxWidth: 100 }} >Tháng {i + 1}</TableHead>
                           ))}
-                          <TableHead className="text-right font-semibold">Tổng (Năm)</TableHead>
-                          <TableHead className="text-right font-semibold">Số giao dịch</TableHead>
+                          <TableHead className="text-right font-semibold" style={{ whiteSpace: 'nowrap', minWidth: 80, width: 80 }}>Tổng (Năm)</TableHead>
+                          <TableHead className="text-right font-semibold" style={{ whiteSpace: 'nowrap', minWidth: 80, width: 80 }}>Số giao dịch</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -1259,7 +1296,7 @@ const Dashboard = () => {
                                   const mVal = monthlyMap.get(mIdx);
                                   const amt = mVal ? (mVal.totalAmount ?? mVal.amount ?? 0) : 0;
                                   return (
-                                    <TableCell key={`root-${rootKey}-m-${mIdx}`} className="text-right text-sm text-muted-foreground">{mVal ? formatCurrency(amt) : '-'}</TableCell>
+                                    <TableCell key={`root-${rootKey}-m-${mIdx}`} className="text-right text-sm text-muted-foreground" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>{mVal ? formatCurrency(amt) : '-'}</TableCell>
                                   );
                                 })}
                                 <TableCell className="text-right text-orange-700">{formatCurrency(yearlyTotal)}</TableCell>
@@ -1285,7 +1322,7 @@ const Dashboard = () => {
                                       const mVal = childMonthlyMap.get(mIdx);
                                       const amt = mVal ? (mVal.totalAmount ?? mVal.amount ?? 0) : 0;
                                       return (
-                                        <TableCell key={`child-${childKey}-m-${mIdx}`} className="text-right text-sm text-muted-foreground">{mVal ? formatCurrency(amt) : '-'}</TableCell>
+                                        <TableCell key={`child-${childKey}-m-${mIdx}`} className="text-right text-sm text-muted-foreground" style={{width: '100px', minWidth: '100px', maxWidth: '100px'}}>{mVal ? formatCurrency(amt) : '-'}</TableCell>
                                       );
                                     })}
                                     <TableCell className="text-right text-orange-600">{formatCurrency(childTotal)}</TableCell>
@@ -1812,7 +1849,7 @@ const Dashboard = () => {
             </section>
           </TabsContent>
         </Tabs>
-        {/* Modal đổi tên tab */}
+        {/* Modal Nhập tên mới */}
         {renameModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-30">
             <div className="bg-white rounded-lg shadow-lg p-6 min-w-[320px]">
@@ -1824,16 +1861,16 @@ const Dashboard = () => {
                 placeholder="Nhập tên mới cho tab"
                 autoFocus
               />
+              <input
+              type="number" 
+              className="border rounded px-3 py-2 mb-3 w-full" 
+              value={renamePosition} 
+              onChange={e => setRenamePosition(parseInt(e.target.value) || 0)} 
+              placeholder="Nhập số thứ tự" 
+            /> 
               <div className="flex justify-end gap-2">
-                <button
-                  className="px-4 py-2 rounded bg-gray-200 hover:bg-gray-300"
-                  onClick={() => setRenameModalOpen(false)}
-                >Hủy</button>
-                <button
-                  className="px-4 py-2 rounded bg-primary text-white hover:bg-primary/80"
-                  onClick={handleRenameConfirm}
-                  disabled={!renameValue.trim()}
-                >Lưu</button>
+                <Button variant="outline" onClick={() => setRenameModalOpen(false)}>Hủy</Button>
+                <Button onClick={handleRenameConfirm}>Lưu</Button>
               </div>
             </div>
           </div>
