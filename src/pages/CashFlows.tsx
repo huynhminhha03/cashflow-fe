@@ -547,18 +547,39 @@ const CashFlows = () => {
               <p className="text-muted-foreground mt-2">Đang tải...</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Tên dòng tiền</TableHead>
-                  <TableHead>Mã dòng tiền</TableHead>
-                  <TableHead>Phòng ban</TableHead>
-                  <TableHead>Loại dòng tiền</TableHead>
-                  <TableHead>Ngày tạo</TableHead>
-                  <TableHead className="text-right">Thao tác</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <div className="border rounded-md overflow-x-auto">
+              <div className="min-w-[780px]">
+                <Table className="w-full" style={{ tableLayout: 'fixed' }}>
+                  <colgroup>
+                    <col style={{ width: '150px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '150px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                  </colgroup>
+                  <TableHeader className="bg-background shadow-sm">
+                    <TableRow>
+                      <TableHead className="min-w-[150px]">Tên dòng tiền</TableHead>
+                      <TableHead className="min-w-[120px]">Mã dòng tiền</TableHead>
+                      <TableHead className="min-w-[120px]">Phòng ban</TableHead>
+                      <TableHead className="min-w-[150px]">Loại dòng tiền</TableHead>
+                      <TableHead className="min-w-[120px]">Ngày tạo</TableHead>
+                      <TableHead className="min-w-[120px] text-right">Thao tác</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                </Table>
+                <div className="max-h-[600px] overflow-y-auto" style={{ scrollbarGutter: 'stable' }}>
+                  <Table className="w-full" style={{ tableLayout: 'fixed' }}>
+                    <colgroup>
+                      <col style={{ width: '150px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '150px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                    </colgroup>
+                    <TableBody>
                 {cashFlows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-8">
@@ -604,8 +625,11 @@ const CashFlows = () => {
                     </TableRow>
                   ))
                 )}
-              </TableBody>
-            </Table>
+                  </TableBody>
+                </Table>
+              </div>
+              </div>
+            </div>
           )}
           
           {totalPages > 1 && (
@@ -649,8 +673,33 @@ const CashFlows = () => {
                 
                 {/* Pagination Info */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
-                  <div className="text-sm text-muted-foreground">
-                    Hiển thị <span className="font-medium text-foreground">{cashFlows.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> dòng tiền
+                  <div className="flex items-center gap-4">
+                    <div className="text-sm text-muted-foreground">
+                      Hiển thị <span className="font-medium text-foreground">{cashFlows.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> dòng tiền
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Select
+                        value={itemsPerPage === 0 ? '0' : String(itemsPerPage)}
+                        onValueChange={(value) => {
+                          const v = parseInt(value, 10);
+                          setItemsPerPage(isNaN(v) ? 0 : v);
+                        }}
+                      >
+                        <SelectTrigger className="w-28 h-8">
+                          <SelectValue placeholder={`${itemsPerPage} / trang`} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {([10, 20, 50, 100] as number[]).map((opt) => (
+                            (total === 0 || opt <= total) ? (
+                              <SelectItem key={opt} value={String(opt)}>{opt} / trang</SelectItem>
+                            ) : null
+                          ))}
+                          {total > 0 && (
+                            <SelectItem value="0">Tất cả ({total})</SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                   <div className="text-sm text-muted-foreground">
                     Trang <span className="font-medium text-foreground">{page}</span> / <span className="font-medium text-foreground">{totalPages}</span>

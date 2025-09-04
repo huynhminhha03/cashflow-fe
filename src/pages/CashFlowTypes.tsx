@@ -266,7 +266,6 @@ const CashFlowTypes = () => {
               cashFlowType.cash_flow_type_target === 'expense' ? 'Chi' :
                 (cashFlowType.cash_flow_type_target ? String(cashFlowType.cash_flow_type_target) : 'N/A')}
         </TableCell>
-        <TableCell>{cashFlowType.Parent?.name || '-'}</TableCell>
 
         <TableCell>
           {new Date(cashFlowType.createdAt).toLocaleDateString('vi-VN')}
@@ -604,18 +603,36 @@ const CashFlowTypes = () => {
               <p className="text-muted-foreground mt-2">Đang tải...</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Tên loại dòng tiền</TableHead>
-                  <TableHead>Mã</TableHead>
-                  <TableHead>Mục đích dòng tiền</TableHead>
-                  <TableHead>Loại cha</TableHead>
-                  <TableHead>Ngày tạo</TableHead>
-                  <TableHead className="text-right">Thao tác</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <div className="border rounded-md overflow-x-auto">
+              <div className="min-w-[760px]">
+                <Table className="w-full" style={{ tableLayout: 'fixed' }}>
+                  <colgroup>
+                    <col style={{ width: '150px' }} />
+                    <col style={{ width: '100px' }} />
+                    <col style={{ width: '150px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                  </colgroup>
+                  <TableHeader className="bg-background shadow-sm">
+                    <TableRow>
+                      <TableHead className="min-w-[150px]">Tên loại dòng tiền</TableHead>
+                      <TableHead className="min-w-[100px]">Mã</TableHead>
+                      <TableHead className="min-w-[150px]">Mục đích dòng tiền</TableHead>
+                      <TableHead className="min-w-[120px]">Ngày tạo</TableHead>
+                      <TableHead className="min-w-[120px] text-right">Thao tác</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                </Table>
+                <div className="max-h-[600px] overflow-y-auto" style={{ scrollbarGutter: 'stable' }}>
+                  <Table className="w-full" style={{ tableLayout: 'fixed' }}>
+                    <colgroup>
+                      <col style={{ width: '150px' }} />
+                      <col style={{ width: '100px' }} />
+                      <col style={{ width: '150px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                    </colgroup>
+                    <TableBody>
                 {cashFlowTypes.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="text-center py-8">
@@ -629,7 +646,10 @@ const CashFlowTypes = () => {
                   cashFlowTypes.map((cashFlowType) => renderCashFlowTypeRow(cashFlowType))
                 )}
               </TableBody>
-            </Table>
+                </Table>
+              </div>
+              </div>
+            </div>
           )}
 
           {totalPages > 1 && (
@@ -673,8 +693,33 @@ const CashFlowTypes = () => {
 
                 {/* Pagination Info */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
-                  <div className="text-sm text-muted-foreground">
-                    Hiển thị <span className="font-medium text-foreground">{cashFlowTypes.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> loại dòng tiền
+                  <div className="flex items-center gap-4">
+                    <div className="text-sm text-muted-foreground">
+                      Hiển thị <span className="font-medium text-foreground">{cashFlowTypes.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> loại dòng tiền
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Select
+                        value={itemsPerPage === 0 ? '0' : String(itemsPerPage)}
+                        onValueChange={(value) => {
+                          const v = parseInt(value, 10);
+                          setItemsPerPage(isNaN(v) ? 0 : v);
+                        }}
+                      >
+                        <SelectTrigger className="w-28 h-8">
+                          <SelectValue placeholder={`${itemsPerPage} / trang`} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {([10, 20, 50, 100] as number[]).map((opt) => (
+                            (total === 0 || opt <= total) ? (
+                              <SelectItem key={opt} value={String(opt)}>{opt} / trang</SelectItem>
+                            ) : null
+                          ))}
+                          {total > 0 && (
+                            <SelectItem value="0">Tất cả ({total})</SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                   <div className="text-sm text-muted-foreground">
                     Trang <span className="font-medium text-foreground">{page}</span> / <span className="font-medium text-foreground">{totalPages}</span>

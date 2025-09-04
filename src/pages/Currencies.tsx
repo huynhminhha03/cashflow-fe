@@ -343,19 +343,38 @@ const Currencies: React.FC = () => {
               }
             </div>
           ) : (
-            <>
-              <Table>
-                <TableHeader>
+            <div className="border rounded-md overflow-hidden">
+              <Table className="min-w-[900px]" style={{ tableLayout: 'fixed' }}>
+                <colgroup>
+                  <col style={{ width: '180px' }} />
+                  <col style={{ width: '100px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '100px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '120px' }} />
+                </colgroup>
+                <TableHeader className="bg-background shadow-sm">
                   <TableRow>
-                    <TableHead>Tên tiền tệ</TableHead>
-                    <TableHead>Mã</TableHead>
-                    <TableHead>Tỷ giá</TableHead>
-                    <TableHead>Ký hiệu</TableHead>
-                    <TableHead>Ngày tạo</TableHead>
-                    <TableHead className="text-right">Thao tác</TableHead>
+                    <TableHead className="min-w-[120px]">Tên tiền tệ</TableHead>
+                    <TableHead className="min-w-[100px]">Mã</TableHead>
+                    <TableHead className="min-w-[120px]">Tỷ giá</TableHead>
+                    <TableHead className="min-w-[100px]">Ký hiệu</TableHead>
+                    <TableHead className="min-w-[120px]">Ngày tạo</TableHead>
+                    <TableHead className="min-w-[120px] text-right">Thao tác</TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody>
+              </Table>
+              <div className="max-h-[600px] overflow-y-auto" style={{ scrollbarGutter: 'stable' }}>
+                <Table className="min-w-[900px]" style={{ tableLayout: 'fixed' }}>
+                  <colgroup>
+                    <col style={{ width: '180px' }} />
+                    <col style={{ width: '100px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '100px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                  </colgroup>
+                  <TableBody>
                   {currencies.map((currency) => (
                     <TableRow key={currency.id}>
                       <TableCell className="font-medium">{currency.name}</TableCell>
@@ -450,9 +469,14 @@ const Currencies: React.FC = () => {
                   </Pagination>
                 </div>
               )}
-            </>
+            
+
+            </div>
+          </div>
+
           )}
-        </CardContent>
+
+       </CardContent>
       </Card>
     </div>
   );

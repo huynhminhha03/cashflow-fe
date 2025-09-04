@@ -30,6 +30,13 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { DepartmentService, type Department } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
@@ -43,6 +50,8 @@ const Departments = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingDepartment, setEditingDepartment] = useState<Department | null>(null);
+  const [editingRowId, setEditingRowId] = useState<number | null>(null);
+  const [rowEdits, setRowEdits] = useState<Record<number, Partial<Department>>>({});
   const [formData, setFormData] = useState({
     name: '',
     code_department: '',
@@ -55,11 +64,18 @@ const Departments = () => {
   const fetchDepartments = async () => {
     try {
       setLoading(true);
-      const response = await DepartmentService.getAll({
-        page,
-        limit: itemsPerPage,
-        search: search || undefined,
-      });
+      const params: any = { page };
+      // If user selected a positive itemsPerPage, use it. If they selected 0 ("Tất cả")
+      // and we already know the total, request total so the backend returns all items.
+      // Fallback: if total is not known yet, omit limit and let backend decide.
+      if (itemsPerPage > 0) {
+        params.limit = itemsPerPage;
+      } else if (itemsPerPage === 0 && total > 0) {
+        // request all known items
+        params.limit = total;
+      }
+      if (search) params.search = search;
+      const response = await DepartmentService.getAll(params);
 
       if (response.success) {
         const departmentData = response.data.departments || response.data.department;
@@ -72,7 +88,11 @@ const Departments = () => {
           if ('totalPages' in pagination) {
             setTotalPages(pagination.totalPages);
           }
-          if ('itemsPerPage' in pagination) {
+          // Only update itemsPerPage from server when the user didn't explicitly
+          // choose the "Tất cả" option (itemsPerPage === 0). This preserves the
+          // user's selection of "Tất cả" rather than being overwritten by the
+          // server's pagination response.
+          if ('itemsPerPage' in pagination && itemsPerPage !== 0) {
             setItemsPerPage(pagination.itemsPerPage);
           }
         }
@@ -87,6 +107,12 @@ const Departments = () => {
       setLoading(false);
     }
   };
+
+  // Refetch when itemsPerPage changes (user updated limit)
+  useEffect(() => {
+    setPage(1);
+    fetchDepartments();
+  }, [itemsPerPage]);
 
 
   // Debounce search effect
@@ -150,6 +176,62 @@ const Departments = () => {
       address_code: department.address_code,
     });
     setIsDialogOpen(true);
+  };
+
+  // Inline editing handlers (double-click to edit)
+  const handleStartInlineEdit = (department: Department) => {
+    setEditingRowId(department.id);
+    setRowEdits((s) => ({
+      ...s,
+      [department.id]: {
+        name: department.name,
+        code_department: department.code_department,
+        composite_code: department.composite_code,
+        address: department.address,
+        address_code: department.address_code,
+      },
+    }));
+  };
+
+  const handleInlineChange = (id: number, field: keyof Department, value: any) => {
+    setRowEdits((s) => ({
+      ...s,
+      [id]: { ...(s[id] || {}), [field]: value },
+    }));
+  };
+
+  const handleInlineCancel = (id: number) => {
+    setEditingRowId((cur) => (cur === id ? null : cur));
+    setRowEdits((s) => {
+      const copy = { ...s };
+      delete copy[id];
+      return copy;
+    });
+  };
+
+  const handleInlineSave = async (id: number) => {
+    const edits = rowEdits[id];
+    if (!edits) return;
+    try {
+      setLoading(true);
+      const response: any = await DepartmentService.update(id, edits);
+      if (response.success) {
+        // update local list with returned item if present
+        const updated = (response.data && (response.data.department || response.data.department)) || edits;
+        setDepartments((prev) => prev.map((d) => (d.id === id ? { ...d, ...(updated as any) } : d)));
+        setEditingRowId(null);
+        setRowEdits((s) => {
+          const copy = { ...s };
+          delete copy[id];
+          return copy;
+        });
+        toast({ title: 'Thành công', description: 'Cập nhật phòng ban thành công' });
+      }
+    } catch (error) {
+      toast({ title: 'Lỗi', description: error instanceof Error ? error.message : 'Đã xảy ra lỗi', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleDelete = async (id: number) => {
@@ -378,58 +460,137 @@ const Departments = () => {
               <p className="text-muted-foreground mt-2">Đang tải...</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Tên phòng ban</TableHead>
-                  <TableHead>Mã phòng ban</TableHead>
-                  <TableHead>Mã tổng hợp</TableHead>
-                  <TableHead>Địa chỉ</TableHead>
-                  <TableHead>Mã địa chỉ</TableHead>
-                  <TableHead className="text-right">Thao tác</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {departments.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8">
-                      <div className="flex flex-col items-center gap-2">
-                        <Building2 className="h-8 w-8 text-muted-foreground" />
-                        <p className="text-muted-foreground">Không có phòng ban nào</p>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  departments.map((dept) => (
-                    <TableRow key={dept.id}>
-                      <TableCell className="font-medium">{dept.name}</TableCell>
-                      <TableCell>{dept.code_department}</TableCell>
-                      <TableCell>{dept.composite_code}</TableCell>
-                      <TableCell>{dept.address}</TableCell>
-                      <TableCell>{dept.address_code}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleEdit(dept)}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => handleDelete(dept.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
+            <div className="border rounded-md overflow-x-auto">
+              <div className="min-w-[860px]">
+                {/* Header table (fixed) */}
+                <Table className="w-full" style={{ tableLayout: 'fixed' }}>
+                  <colgroup>
+                    <col style={{ width: '160px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '140px' }} />
+                    <col style={{ width: '200px' }} />
+                    <col style={{ width: '120px' }} />
+                  </colgroup>
+                  <TableHeader className="bg-background shadow-sm">
+                    <TableRow>
+                      <TableHead className="min-w-[160px]">Tên phòng ban</TableHead>
+                      <TableHead className="min-w-[120px]">Mã địa chỉ</TableHead>
+                      <TableHead className="min-w-[120px]">Mã phòng ban</TableHead>
+                      <TableHead className="min-w-[140px]">Mã tổng hợp</TableHead>
+                      <TableHead className="min-w-[200px]">Địa chỉ</TableHead>
+                      <TableHead className="min-w-[120px] text-right">Thao tác</TableHead>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  </TableHeader>
+                </Table>
+
+                {/* Body table (scrollable) */}
+                <div className="max-h-[600px] overflow-y-auto" style={{ scrollbarGutter: 'stable' }}>
+                  <Table className="w-full" style={{ tableLayout: 'fixed' }}>
+                    <colgroup>
+                      <col style={{ width: '160px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '140px' }} />
+                      <col style={{ width: '200px' }} />
+                      <col style={{ width: '120px' }} />
+                    </colgroup>
+                    <TableBody>
+                    {departments.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center py-8">
+                          <div className="flex flex-col items-center gap-2">
+                            <Building2 className="h-8 w-8 text-muted-foreground" />
+                            <p className="text-muted-foreground">Không có phòng ban nào</p>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      departments.map((dept) => (
+                        <TableRow key={dept.id} onDoubleClick={() => handleStartInlineEdit(dept)}>
+                          <TableCell className="font-medium">
+                            {editingRowId === dept.id ? (
+                              <Input
+                                value={(rowEdits[dept.id]?.name as string) ?? dept.name}
+                                onChange={(e) => handleInlineChange(dept.id, 'name', e.target.value)}
+                              />
+                            ) : (
+                              dept.name
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {editingRowId === dept.id ? (
+                              <Input
+                                value={(rowEdits[dept.id]?.address_code as string) ?? dept.address_code}
+                                onChange={(e) => handleInlineChange(dept.id, 'address_code', e.target.value)}
+                              />
+                            ) : (
+                              dept.address_code
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {editingRowId === dept.id ? (
+                              <Input
+                                value={(rowEdits[dept.id]?.code_department as string) ?? dept.code_department}
+                                onChange={(e) => handleInlineChange(dept.id, 'code_department', e.target.value)}
+                              />
+                            ) : (
+                              dept.code_department
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {editingRowId === dept.id ? (
+                              <Input
+                                value={(rowEdits[dept.id]?.composite_code as string) ?? dept.composite_code}
+                                onChange={(e) => handleInlineChange(dept.id, 'composite_code', e.target.value)}
+                              />
+                            ) : (
+                              dept.composite_code
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {editingRowId === dept.id ? (
+                              <Input
+                                value={(rowEdits[dept.id]?.address as string) ?? dept.address}
+                                onChange={(e) => handleInlineChange(dept.id, 'address', e.target.value)}
+                              />
+                            ) : (
+                              dept.address
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {editingRowId === dept.id ? (
+                              <div className="flex items-center justify-end gap-2">
+                                <Button size="sm" onClick={() => handleInlineSave(dept.id)}>Lưu</Button>
+                                <Button size="sm" variant="outline" onClick={() => handleInlineCancel(dept.id)}>Hủy</Button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-end gap-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleEdit(dept)}
+                                >
+                                  <Edit className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="destructive"
+                                  size="sm"
+                                  onClick={() => handleDelete(dept.id)}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            </div>
           )}
 
           {totalPages > 1 && (
@@ -473,8 +634,33 @@ const Departments = () => {
 
                 {/* Pagination Info */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
-                  <div className="text-sm text-muted-foreground">
-                    Hiển thị <span className="font-medium text-foreground">{departments.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> phòng ban
+                  <div className="flex items-center gap-4">
+                    <div className="text-sm text-muted-foreground">
+                      Hiển thị <span className="font-medium text-foreground">{departments.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> phòng ban
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Select
+                        value={itemsPerPage === 0 ? '0' : String(itemsPerPage)}
+                        onValueChange={(value) => {
+                          const v = parseInt(value, 10);
+                          setItemsPerPage(isNaN(v) ? 0 : v);
+                        }}
+                      >
+                        <SelectTrigger className="w-28 h-8">
+                          <SelectValue placeholder={`${itemsPerPage} / trang`} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {([10, 20, 50, 100] as number[]).map((opt) => (
+                            (total === 0 || opt <= total) ? (
+                              <SelectItem key={opt} value={String(opt)}>{opt} / trang</SelectItem>
+                            ) : null
+                          ))}
+                          {total > 0 && (
+                            <SelectItem value="0">Tất cả ({total})</SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                   <div className="text-sm text-muted-foreground">
                     Trang <span className="font-medium text-foreground">{page}</span> / <span className="font-medium text-foreground">{totalPages}</span>

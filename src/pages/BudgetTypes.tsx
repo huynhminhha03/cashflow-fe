@@ -3,13 +3,13 @@ import { Plus, Search, Edit, Trash2, CreditCard } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
 } from '@/components/ui/table';
 import {
   Dialog,
@@ -30,6 +30,13 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { BudgetTypeService, type BudgetType } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
@@ -38,24 +45,37 @@ const BudgetTypes = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [reportFilter, setReportFilter] = useState<string>('all');
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingBudgetType, setEditingBudgetType] = useState<BudgetType | null>(null);
+  const [editingRowId, setEditingRowId] = useState<number | null>(null);
+  const [rowEdits, setRowEdits] = useState<Record<number, Partial<BudgetType>>>({});
   const [formData, setFormData] = useState({
     name: '',
+    budget_type_report: 'expense',
+    position: 0,
   });
   const { toast } = useToast();
 
   const fetchBudgetTypes = async () => {
     try {
       setLoading(true);
-      const response = await BudgetTypeService.getAll({
-        page,
-        limit: itemsPerPage,
-        search: search || undefined,
-      });
+  const params: any = { page };
+  // If user selected a positive itemsPerPage, use it. If they selected 0 ("Tất cả")
+  // and we already know the total, request total so the backend returns all items.
+  // Fallback: if total is not known yet, omit limit and let backend decide.
+  if (itemsPerPage > 0) {
+    params.limit = itemsPerPage;
+  } else if (itemsPerPage === 0 && total > 0) {
+    // request all known items
+    params.limit = total;
+  }
+  if (search) params.search = search;
+  if (reportFilter && reportFilter !== 'all') params.budget_type_report = reportFilter;
+  const response = await BudgetTypeService.getAll(params);
 
       if (response.success) {
         const budgetTypeData = response.data.budgetTypes || response.data.budgetType;
@@ -68,7 +88,11 @@ const BudgetTypes = () => {
           if ('totalPages' in pagination) {
             setTotalPages(pagination.totalPages);
           }
-          if ('itemsPerPage' in pagination) {
+          // Only update itemsPerPage from server when the user didn't explicitly
+          // choose the "Tất cả" option (itemsPerPage === 0). This preserves the
+          // user's selection of "Tất cả" rather than being overwritten by the
+          // server's pagination response.
+          if ('itemsPerPage' in pagination && itemsPerPage !== 0) {
             setItemsPerPage(pagination.itemsPerPage);
           }
         }
@@ -94,9 +118,20 @@ const BudgetTypes = () => {
     return () => clearTimeout(timer);
   }, [search, page]);
 
+  // Refetch when report filter changes
+  useEffect(() => {
+    setPage(1);
+    fetchBudgetTypes();
+  }, [reportFilter]);
+
+  // Refetch when itemsPerPage changes (user updated limit)
+  useEffect(() => {
+    setPage(1);
+    fetchBudgetTypes();
+  }, [itemsPerPage]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
     try {
       if (editingBudgetType) {
         const response = await BudgetTypeService.update(editingBudgetType.id, formData);
@@ -115,10 +150,9 @@ const BudgetTypes = () => {
           });
         }
       }
-      
       setIsDialogOpen(false);
       setEditingBudgetType(null);
-      setFormData({ name: '' });
+      setFormData({ name: '', budget_type_report: 'expense', position: 0 });
       fetchBudgetTypes();
     } catch (error) {
       toast({
@@ -131,13 +165,17 @@ const BudgetTypes = () => {
 
   const handleEdit = (budgetType: BudgetType) => {
     setEditingBudgetType(budgetType);
-    setFormData({ name: budgetType.name });
+    setFormData({
+      name: budgetType.name,
+      budget_type_report: (budgetType as any).budget_type_report ?? 'expense',
+      position: (budgetType as any).position ?? 0,
+    });
     setIsDialogOpen(true);
   };
 
   const handleDelete = async (id: number) => {
     if (!confirm('Bạn có chắc chắn muốn xóa loại ngân sách này?')) return;
-    
+
     try {
       const response = await BudgetTypeService.delete(id);
       if (response.success) {
@@ -156,9 +194,63 @@ const BudgetTypes = () => {
     }
   };
 
+  // Inline editing handlers (double-click to edit)
+  const handleStartInlineEdit = (budgetType: BudgetType) => {
+    setEditingRowId(budgetType.id);
+    setRowEdits((s) => ({
+      ...s,
+      [budgetType.id]: {
+        name: budgetType.name,
+        budget_type_report: (budgetType as any).budget_type_report ?? 'expense',
+        position: (budgetType as any).position ?? 0,
+      },
+    }));
+  };
+
+  const handleInlineChange = (id: number, field: string, value: any) => {
+    setRowEdits((s) => ({
+      ...s,
+      [id]: { ...(s[id] || {}), [field]: value },
+    }));
+  };
+
+  const handleInlineCancel = (id: number) => {
+    setEditingRowId((cur) => (cur === id ? null : cur));
+    setRowEdits((s) => {
+      const copy = { ...s };
+      delete copy[id];
+      return copy;
+    });
+  };
+
+  const handleInlineSave = async (id: number) => {
+    const edits = rowEdits[id];
+    if (!edits) return;
+    try {
+      setLoading(true);
+      const response: any = await BudgetTypeService.update(id, edits);
+      if (response.success) {
+        // update local list with returned item if present
+        const updated = (response.data && (response.data.budgetType || response.data.budgetType)) || edits;
+        setBudgetTypes((prev) => prev.map((b) => (b.id === id ? { ...b, ...(updated as any) } : b)));
+        setEditingRowId(null);
+        setRowEdits((s) => {
+          const copy = { ...s };
+          delete copy[id];
+          return copy;
+        });
+        toast({ title: 'Thành công', description: 'Cập nhật loại ngân sách thành công' });
+      }
+    } catch (error) {
+      toast({ title: 'Lỗi', description: error instanceof Error ? error.message : 'Đã xảy ra lỗi', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const resetForm = () => {
     setEditingBudgetType(null);
-    setFormData({ name: '' });
+    setFormData({ name: '', budget_type_report: 'expense', position: 0 });
   };
 
   const handlePageChange = (newPage: number) => {
@@ -176,8 +268,8 @@ const BudgetTypes = () => {
     if (startPage > 1) {
       items.push(
         <PaginationItem key={1}>
-          <PaginationLink 
-            onClick={() => handlePageChange(1)} 
+          <PaginationLink
+            onClick={() => handlePageChange(1)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             1
@@ -201,8 +293,8 @@ const BudgetTypes = () => {
             isActive={i === page}
             className={`
               cursor-pointer transition-all duration-200
-              ${i === page 
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm' 
+              ${i === page
+                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm'
                 : 'hover:bg-primary/10 hover:text-primary'
               }
             `}
@@ -223,8 +315,8 @@ const BudgetTypes = () => {
       }
       items.push(
         <PaginationItem key={totalPages}>
-          <PaginationLink 
-            onClick={() => handlePageChange(totalPages)} 
+          <PaginationLink
+            onClick={() => handlePageChange(totalPages)}
             className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-all duration-200"
           >
             {totalPages}
@@ -259,8 +351,8 @@ const BudgetTypes = () => {
                   {editingBudgetType ? 'Sửa loại ngân sách' : 'Thêm loại ngân sách mới'}
                 </DialogTitle>
                 <DialogDescription>
-                  {editingBudgetType 
-                    ? 'Cập nhật thông tin loại ngân sách' 
+                  {editingBudgetType
+                    ? 'Cập nhật thông tin loại ngân sách'
                     : 'Nhập thông tin để tạo loại ngân sách mới'}
                 </DialogDescription>
               </DialogHeader>
@@ -273,6 +365,32 @@ const BudgetTypes = () => {
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     placeholder="Ví dụ: Ngân sách hoạt động"
                     required
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="budget_type_report">Loại báo cáo</Label>
+                  <Select
+                    value={formData.budget_type_report}
+                    onValueChange={(value) => setFormData({ ...formData, budget_type_report: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Chọn loại báo cáo" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="revenue">Doanh thu</SelectItem>
+                      <SelectItem value="expense">Chi phí</SelectItem>
+                      <SelectItem value="all">Tất cả</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="position">Vị trí (position)</Label>
+                  <Input
+                    id="position"
+                    type="number"
+                    value={formData.position}
+                    onChange={(e) => setFormData({ ...formData, position: Number(e.target.value) })}
+                    placeholder="Ví dụ: 1"
                   />
                 </div>
               </div>
@@ -307,6 +425,18 @@ const BudgetTypes = () => {
                 className="pl-8"
               />
             </div>
+            <div className="w-44">
+              <Select value={reportFilter} onValueChange={(v) => setReportFilter(v)}>
+                <SelectTrigger className="w-full h-8">
+                  <SelectValue placeholder="Loại báo cáo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tất cả</SelectItem>
+                  <SelectItem value="revenue">Doanh thu</SelectItem>
+                  <SelectItem value="expense">Chi phí</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           {loading ? (
@@ -315,77 +445,149 @@ const BudgetTypes = () => {
               <p className="text-muted-foreground mt-2">Đang tải...</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Tên loại ngân sách</TableHead>
-                  <TableHead>Ngày tạo</TableHead>
-                  <TableHead>Ngày cập nhật</TableHead>
-                  <TableHead className="text-right">Thao tác</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {budgetTypes.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-center py-8">
-                      <div className="flex flex-col items-center gap-2">
-                        <CreditCard className="h-8 w-8 text-muted-foreground" />
-                        <p className="text-muted-foreground">Không có loại ngân sách nào</p>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  budgetTypes.map((budgetType) => (
-                    <TableRow key={budgetType.id}>
-                      <TableCell className="font-medium">{budgetType.name}</TableCell>
-                      <TableCell>
-                        {new Date(budgetType.createdAt).toLocaleDateString('vi-VN')}
-                      </TableCell>
-                      <TableCell>
-                        {new Date(budgetType.updatedAt).toLocaleDateString('vi-VN')}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleEdit(budgetType)}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => handleDelete(budgetType.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
+            <div className="border rounded-md overflow-x-auto">
+              <div className="min-w-[800px]">
+                <Table className="w-full" style={{ tableLayout: 'fixed' }}>
+                  <colgroup>
+                    <col style={{ width: '180px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '100px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '140px' }} />
+                    <col style={{ width: '120px' }} />
+                  </colgroup>
+                  <TableHeader className="bg-background shadow-sm">
+                    <TableRow>
+                      <TableHead className="min-w-[180px]">Tên loại ngân sách</TableHead>
+                      <TableHead className="min-w-[120px]">Loại báo cáo</TableHead>
+                      <TableHead className="min-w-[100px]">Vị trí</TableHead>
+                      <TableHead className="min-w-[120px]">Ngày tạo</TableHead>
+                      <TableHead className="min-w-[140px]">Ngày cập nhật</TableHead>
+                      <TableHead className="min-w-[120px] text-right">Thao tác</TableHead>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  </TableHeader>
+                </Table>
+                <div className="max-h-[600px] overflow-y-auto" style={{ scrollbarGutter: 'stable' }}>
+                  <Table className="w-full" style={{ tableLayout: 'fixed' }}>
+                    <colgroup>
+                      <col style={{ width: '180px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '100px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '140px' }} />
+                      <col style={{ width: '120px' }} />
+                    </colgroup>
+                    <TableBody>
+                    {budgetTypes.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center py-8">
+                          <div className="flex flex-col items-center gap-2">
+                            <CreditCard className="h-8 w-8 text-muted-foreground" />
+                            <p className="text-muted-foreground">Không có loại ngân sách nào</p>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      budgetTypes.map((budgetType) => (
+                        <TableRow key={budgetType.id} onDoubleClick={() => handleStartInlineEdit(budgetType)}>
+                          <TableCell className="font-medium">
+                            {editingRowId === budgetType.id ? (
+                              <Input
+                                value={(rowEdits[budgetType.id] as any)?.name ?? budgetType.name}
+                                onChange={(e) => handleInlineChange(budgetType.id, 'name', e.target.value)}
+                              />
+                            ) : (
+                              budgetType.name
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {editingRowId === budgetType.id ? (
+                              <Select
+                                value={(rowEdits[budgetType.id] as any)?.budget_type_report ?? (budgetType as any).budget_type_report ?? 'expense'}
+                                onValueChange={(value) => handleInlineChange(budgetType.id, 'budget_type_report', value)}
+                              >
+                                <SelectTrigger className="w-full">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="revenue">Doanh thu</SelectItem>
+                                  <SelectItem value="expense">Chi phí</SelectItem>
+                                  <SelectItem value="all">Tất cả</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              (budgetType as any).budget_type_report === 'revenue' ? 'Doanh thu' : (budgetType as any).budget_type_report === 'expense' ? 'Chi phí' : 'Tất cả'
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {editingRowId === budgetType.id ? (
+                              <Input
+                                type="number"
+                                value={(rowEdits[budgetType.id] as any)?.position ?? (budgetType as any).position ?? 0}
+                                onChange={(e) => handleInlineChange(budgetType.id, 'position', Number(e.target.value))}
+                              />
+                            ) : (
+                              (budgetType as any).position ?? 0
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {new Date(budgetType.createdAt).toLocaleDateString('vi-VN')}
+                          </TableCell>
+                          <TableCell>
+                            {new Date(budgetType.updatedAt).toLocaleDateString('vi-VN')}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {editingRowId === budgetType.id ? (
+                              <div className="flex items-center justify-end gap-2">
+                                <Button size="sm" onClick={() => handleInlineSave(budgetType.id)}>Lưu</Button>
+                                <Button size="sm" variant="outline" onClick={() => handleInlineCancel(budgetType.id)}>Hủy</Button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-end gap-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleEdit(budgetType)}
+                                >
+                                  <Edit className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="destructive"
+                                  size="sm"
+                                  onClick={() => handleDelete(budgetType.id)}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            </div>
           )}
-          
-          {totalPages > 1 && (
+
+          {totalPages >= 1 && (
             <>
               {/* Divider */}
               <div className="border-t border-border/50 mt-6"></div>
-              
+
               <div className="mt-6 space-y-4">
                 {/* Pagination Controls */}
                 <div className="flex justify-center">
                   <Pagination>
                     <PaginationContent className="gap-1">
                       <PaginationItem>
-                        <PaginationPrevious 
+                        <PaginationPrevious
                           onClick={() => handlePageChange(page - 1)}
                           className={`
                             transition-all duration-200 
-                            ${page === 1 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === 1
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -393,12 +595,12 @@ const BudgetTypes = () => {
                       </PaginationItem>
                       {renderPaginationItems()}
                       <PaginationItem>
-                        <PaginationNext 
+                        <PaginationNext
                           onClick={() => handlePageChange(page + 1)}
                           className={`
                             transition-all duration-200
-                            ${page === totalPages 
-                              ? 'pointer-events-none opacity-50 cursor-not-allowed' 
+                            ${page === totalPages
+                              ? 'pointer-events-none opacity-50 cursor-not-allowed'
                               : 'cursor-pointer hover:bg-primary/10 hover:text-primary'
                             }
                           `}
@@ -407,11 +609,36 @@ const BudgetTypes = () => {
                     </PaginationContent>
                   </Pagination>
                 </div>
-                
+
                 {/* Pagination Info */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
-                  <div className="text-sm text-muted-foreground">
-                    Hiển thị <span className="font-medium text-foreground">{budgetTypes.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> loại ngân sách
+                  <div className="flex items-center gap-4">
+                    <div className="text-sm text-muted-foreground">
+                      Hiển thị <span className="font-medium text-foreground">{budgetTypes.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> loại ngân sách
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Select
+                        value={itemsPerPage === 0 ? '0' : String(itemsPerPage)}
+                        onValueChange={(value) => {
+                          const v = parseInt(value, 10);
+                          setItemsPerPage(isNaN(v) ? 0 : v);
+                        }}
+                      >
+                        <SelectTrigger className="w-28 h-8">
+                          <SelectValue placeholder={`${itemsPerPage} / trang`} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {([10, 20, 50, 100] as number[]).map((opt) => (
+                            (total === 0 || opt <= total) ? (
+                              <SelectItem key={opt} value={String(opt)}>{opt} / trang</SelectItem>
+                            ) : null
+                          ))}
+                          {total > 0 && (
+                            <SelectItem value="0">Tất cả ({total})</SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                   <div className="text-sm text-muted-foreground">
                     Trang <span className="font-medium text-foreground">{page}</span> / <span className="font-medium text-foreground">{totalPages}</span>

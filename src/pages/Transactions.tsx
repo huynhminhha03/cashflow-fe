@@ -169,12 +169,13 @@ const Transactions = () => {
     exchange_value: '',
     amount: '',
     suggested_code: '',
+    description: '',
     transaction_day: '',
     is_paid: 'true',
     have_documents: 'false',
   });
   // Money type for the form: 'revenue' or 'expense'
-  const [moneyType, setMoneyType] = useState<'revenue' | 'expense'>('revenue');
+  const [moneyType, setMoneyType] = useState<'revenue' | 'expense' | null>(null);
   const [currencySearch, setCurrencySearch] = useState('');
   const [openCashFlowPopover, setOpenCashFlowPopover] = useState(false);
   const [openBudgetPopover, setOpenBudgetPopover] = useState(false);
@@ -480,12 +481,17 @@ const Transactions = () => {
     if (moneyType) {
       filtered = filtered.filter(cf => {
         const target = cf.CashFlowType?.cash_flow_type_target;
-        // If CashFlowType relation missing (backend already filtered), accept the item.
         return target ? target === moneyType : true;
       });
     }
-
-    return filterCashFlows(filterCashFlowSearch).filter(cf => filtered.includes(cf));
+    // Filter by search
+    if (filterCashFlowSearch) {
+      filtered = filtered.filter(cf =>
+        cf.name.toLowerCase().includes(filterCashFlowSearch.toLowerCase()) ||
+        cf.code.toLowerCase().includes(filterCashFlowSearch.toLowerCase())
+      );
+    }
+    return filtered;
   };
 
   // Reset budget_id khi budget_type_id thay đổi để tránh conflict
@@ -550,6 +556,7 @@ const Transactions = () => {
         exchange_value: '',
         amount: '',
         suggested_code: '',
+        description: '',
         transaction_day: '',
         is_paid: 'true',
         have_documents: 'false',
@@ -578,6 +585,7 @@ const Transactions = () => {
       is_paid: transaction.is_paid ? 'true' : 'false',
       have_documents: transaction.have_documents ? 'true' : 'false',
       suggested_code: transaction.suggested_code || '',
+      description: transaction.description || '',
     });
     // Determine moneyType from CashFlowType target if available
     const cfTarget = transaction.CashFlow?.CashFlowType?.cash_flow_type_target;
@@ -644,6 +652,7 @@ const Transactions = () => {
       exchange_value: '',
       amount: '',
       suggested_code: '',
+      description: '',
       transaction_day: '',
       is_paid: 'true',
       have_documents: 'false',
@@ -1382,22 +1391,13 @@ const Transactions = () => {
                         </div>
                         {filterBudgets(budgetSearch).map((budget) => (
                           <SelectItem key={budget.id} value={budget.id.toString()}>
-                            {budget.name} ({budget.code})
+                            ({budget.code}) {budget.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   </div>
 
-                  <div className="grid gap-2">
-                    <Label htmlFor="suggested_code">Mã đề xuất</Label>
-                    <Input
-                      id="suggested_code"
-                      value={formData.suggested_code}
-                      onChange={(e) => setFormData({ ...formData, suggested_code: e.target.value })}
-                      placeholder="Mã đề xuất"
-                    />
-                  </div>
                   <div className="grid gap-2">
                     <Label htmlFor="partner_info">Đối tác</Label>
                     <Input
@@ -1494,18 +1494,6 @@ const Transactions = () => {
                     }
                   })()}
                   <div className="grid gap-2">
-                    <Label htmlFor="is_paid">Đã thực hiện</Label>
-                    <Select value={formData.is_paid} onValueChange={(value) => setFormData({ ...formData, is_paid: value })}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Trạng thái chi" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="true">Đã thực hiện</SelectItem>
-                        <SelectItem value="false">Chưa thực hiện</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-2">
                     <Label htmlFor="have_documents">Chứng từ</Label>
                     <Select value={formData.have_documents} onValueChange={(value) => setFormData({ ...formData, have_documents: value })}>
                       <SelectTrigger>
@@ -1514,6 +1502,27 @@ const Transactions = () => {
                       <SelectContent>
                         <SelectItem value="true">Đủ chứng từ</SelectItem>
                         <SelectItem value="false">Thiếu chứng từ</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="suggested_code">Mã đề xuất</Label>
+                    <Input
+                      id="suggested_code"
+                      value={formData.suggested_code}
+                      onChange={(e) => setFormData({ ...formData, suggested_code: e.target.value })}
+                      placeholder="Mã đề xuất"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="is_paid">Đã thực hiện</Label>
+                    <Select value={formData.is_paid} onValueChange={(value) => setFormData({ ...formData, is_paid: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Trạng thái chi" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="true">Đã thực hiện</SelectItem>
+                        <SelectItem value="false">Chưa thực hiện</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -1911,91 +1920,60 @@ const Transactions = () => {
               <p className="text-muted-foreground mt-2">Đang tải...</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead
-                    className="cursor-pointer select-none"
-                    onClick={() => handleSort('suggested_code')}
-                  >
-                    <div className="flex items-center gap-2">
-                      Mã đề xuất
-                      {getSortIcon('suggested_code')}
-                    </div>
-                  </TableHead>
-                  <TableHead
-                    className="cursor-pointer select-none"
-                    onClick={() => handleSort('description')}
-                  >
-                    <div className="flex items-center gap-2">
-                      Mô tả
-                      {getSortIcon('description')}
-                    </div>
-                  </TableHead>
-                  <TableHead
-                    className="cursor-pointer select-none"
-                    onClick={() => handleSort('cash_flow_type')}
-                  >
-                    <div className="flex items-center gap-2">
-                      Dòng tiền
-                      {getSortIcon('cash_flow_type')}
-                    </div>
-                  </TableHead>
-                  <TableHead
-                    className="cursor-pointer select-none"
-                    onClick={() => handleSort('budget')}
-                  >
-                    <div className="flex items-center gap-2">
-                      Ngân sách
-                      {getSortIcon('budget')}
-                    </div>
-                  </TableHead>
-                  <TableHead
-                    className="cursor-pointer select-none"
-                    onClick={() => handleSort('partner_info')}
-                  >
-                    <div className="flex items-center gap-2">
-                      Đối tác
-                      {getSortIcon('partner_info')}
-                    </div>
-                  </TableHead>
-                  <TableHead
-                    className="cursor-pointer select-none"
-                    onClick={() => handleSort('foreign_currency')}
-                  >
-                    <div className="flex items-center gap-2">
-                      Số tiền
-                      {getSortIcon('foreign_currency')}
-                    </div>
-                  </TableHead>
-                  <TableHead>Loại tiền</TableHead>
-                  <TableHead
-                    className="cursor-pointer select-none"
-                    onClick={() => handleSort('amount')}
-                  >
-                    <div className="flex items-center gap-2">
-                      Quy đổi VNĐ
-                      {getSortIcon('amount')}
-                    </div>
-                  </TableHead>
-                  <TableHead>Đã thực hiện</TableHead>
-                  <TableHead>Chứng từ</TableHead>
-                  <TableHead
-                    className="cursor-pointer select-none"
-                    onClick={() => handleSort('transaction_date')}
-                  >
-                    <div className="flex items-center gap-2">
-                      Ngày giao dịch
-                      {getSortIcon('transaction_date')}
-                    </div>
-                  </TableHead>
-                  <TableHead className="text-right">Thao tác</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <div className="border rounded-md overflow-x-auto">
+              <div className="min-w-[1440px]">
+                <Table className="w-full" style={{ tableLayout: 'fixed' }}>
+                  <colgroup>
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '120px' }} />
+                  </colgroup>
+                  <TableHeader className="bg-background shadow-sm">
+                    <TableRow>
+                      <TableHead className="min-w-[120px]">Mô tả</TableHead>
+                      <TableHead className="min-w-[120px]">Dòng tiền</TableHead>
+                      <TableHead className="min-w-[120px]">Ngân sách</TableHead>
+                      <TableHead className="min-w-[120px]">Đối tác</TableHead>
+                      <TableHead className="min-w-[120px]">Số tiền</TableHead>
+                      <TableHead className="min-w-[120px]">Loại tiền</TableHead>
+                      <TableHead className="min-w-[120px]">Quy đổi VNĐ</TableHead>
+                      <TableHead className="min-w-[120px]">Mã đề xuất</TableHead>
+                      <TableHead className="min-w-[120px]">Chứng từ</TableHead>
+                      <TableHead className="min-w-[120px]">Đã thực hiện</TableHead>
+                      <TableHead className="min-w-[120px]">Ngày giao dịch</TableHead>
+                      <TableHead className="min-w-[120px] text-right">Thao tác</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                </Table>
+                <div className="max-h-[600px] overflow-y-auto" style={{ scrollbarGutter: 'stable' }}>
+                  <Table className="w-full" style={{ tableLayout: 'fixed' }}>
+                    <colgroup>
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '120px' }} />
+                    </colgroup>
+                    <TableBody>
                 {transactions.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={11} className="p-0" style={{ height: '300px' }}>
+                    <TableCell colSpan={12} className="p-0" style={{ height: '300px' }}>
                       <div className="flex flex-col items-center justify-center h-full w-full gap-2" style={{ minHeight: '300px' }}>
                         <Receipt className="h-8 w-8 text-muted-foreground" />
                         <p className="text-muted-foreground text-center">Không có giao dịch nào</p>
@@ -2009,9 +1987,7 @@ const Transactions = () => {
                     const isEditing = editingRowId === transaction.id;
                     return (
                       <TableRow key={transaction.id}>
-                        <TableCell className="max-w-xs">
-                          <div className="truncate">{transaction.suggested_code}</div>
-                        </TableCell>
+                        {/* ... suggested_code cell moved after 'Chứng từ' */}
                         <TableCell className="max-w-xs" onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits({ description: transaction.description, foreign_currency: transaction.foreign_currency, partner_info: transaction.partner_info, transaction_day: transaction.transaction_day }); }}>
                           {isEditing ? (
                             <Input value={String(rowEdits.description || '')} onChange={e => setRowEdits(prev => ({ ...prev, description: e.target.value }))} />
@@ -2048,7 +2024,7 @@ const Transactions = () => {
                               </SelectTrigger>
                               <SelectContent>
                                 {budgets.map(b => (
-                                  <SelectItem key={b.id} value={b.id.toString()}>{b.name} ({b.code})</SelectItem>
+                                  <SelectItem key={b.id} value={b.id.toString()}>({b.code}) {b.name}</SelectItem>
                                 ))}
                               </SelectContent>
                             </Select>
@@ -2099,20 +2075,9 @@ const Transactions = () => {
                             {formatCurrency(transaction.amount)}
                           </div>
                         </TableCell>
-                        <TableCell onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits(prev => ({ ...prev, is_paid: transaction.is_paid ?? false })); }}>
-                          {isEditing ? (
-                            <Select value={rowEdits.is_paid ? 'true' : 'false'} onValueChange={(v) => setRowEdits(prev => ({ ...prev, is_paid: v === 'true' }))}>
-                              <SelectTrigger>
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="true">Đã thực hiện</SelectItem>
-                                <SelectItem value="false">Chưa thực hiện</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          ) : (
-                            transaction.is_paid ? 'Đã thực hiện' : 'Chưa thực hiện'
-                          )}
+                        
+                        <TableCell className="max-w-xs">
+                          <div className="truncate">{transaction.suggested_code}</div>
                         </TableCell>
                         <TableCell onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits(prev => ({ ...prev, have_documents: transaction.have_documents ?? false })); }}>
                           {isEditing ? (
@@ -2129,6 +2094,22 @@ const Transactions = () => {
                             transaction.have_documents ? 'Đủ chứng từ' : 'Thiếu chứng từ'
                           )}
                         </TableCell>
+                        <TableCell onDoubleClick={() => { setEditingRowId(transaction.id); setRowEdits(prev => ({ ...prev, is_paid: transaction.is_paid ?? false })); }}>
+                          {isEditing ? (
+                            <Select value={rowEdits.is_paid ? 'true' : 'false'} onValueChange={(v) => setRowEdits(prev => ({ ...prev, is_paid: v === 'true' }))}>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="true">Đã thực hiện</SelectItem>
+                                <SelectItem value="false">Chưa thực hiện</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            transaction.is_paid ? 'Đã thực hiện' : 'Chưa thực hiện'
+                          )}
+                        </TableCell>
+
                         <TableCell>
                           {new Date(transaction.transaction_day).toLocaleDateString('vi-VN')}
                         </TableCell>
@@ -2211,6 +2192,9 @@ const Transactions = () => {
                                   <span className="font-semibold">Chứng từ:</span> {viewingTransaction.have_documents ? 'Đủ chứng từ' : 'Thiếu chứng từ'}
                                 </div>
                                 <div>
+                                  <span className="font-semibold">Mã đề xuất:</span> {viewingTransaction.suggested_code || '-'}
+                                </div>
+                                <div>
                                   <span className="font-semibold">Ngày giao dịch:</span> {new Date(viewingTransaction.transaction_day).toLocaleDateString('vi-VN')}
                                 </div>
                                 <div>
@@ -2227,8 +2211,11 @@ const Transactions = () => {
                     );
                   })
                 )}
-              </TableBody>
-            </Table>
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            </div>
           )}
 
           {itemsPerPage > 0 && totalPages > 1 && (
@@ -2277,18 +2264,27 @@ const Transactions = () => {
                       Hiển thị <span className="font-medium text-foreground">{transactions.length}</span> trong tổng số <span className="font-medium text-foreground">{total}</span> giao dịch
                     </div>
                     <div className="flex items-center gap-2">
-                      <Input
-                        className="w-20"
-                        value={itemsPerPage === 0 ? '' : String(itemsPerPage)}
-                        onChange={(e) => {
-                          const raw = e.target.value.replace(/[^0-9]/g, '');
-                          const v = raw === '' ? 0 : parseInt(raw, 10);
-                          // allow empty to represent 'all' only via the Select; here empty sets 0
+                      <Select
+                        value={itemsPerPage === 0 ? '0' : String(itemsPerPage)}
+                        onValueChange={(value) => {
+                          const v = parseInt(value, 10);
                           setItemsPerPage(isNaN(v) ? 0 : v);
                         }}
-                        placeholder="Tuỳ chỉnh"
-                        inputMode="numeric"
-                      />
+                      >
+                        <SelectTrigger className="w-28 h-8">
+                          <SelectValue placeholder={`${itemsPerPage} / trang`} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {([10, 20, 50, 100] as number[]).map((opt) => (
+                            (total === 0 || opt <= total) ? (
+                              <SelectItem key={opt} value={String(opt)}>{opt} / trang</SelectItem>
+                            ) : null
+                          ))}
+                          {total > 0 && (
+                            <SelectItem value="0">Tất cả ({total})</SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
                   <div className="text-sm text-muted-foreground">
