@@ -652,7 +652,7 @@ const Departments = () => {
             </div>
           )}
 
-          {totalPages > 1 && (
+          {totalPages >= 1 && (
             <>
               {/* Divider */}
               <div className="border-t border-border/50 mt-6"></div>

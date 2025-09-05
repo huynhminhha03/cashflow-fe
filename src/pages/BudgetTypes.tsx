@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Edit, Trash2, CreditCard } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, CreditCard, ChevronUp, ChevronDown } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -59,6 +59,10 @@ const BudgetTypes = () => {
   });
   const { toast } = useToast();
 
+  // Sort state
+  const [sortColumn, setSortColumn] = useState<string>('createdAt');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
   // Initialize inline editing hook
   const inlineEdit = useInlineEdit<BudgetType>({
     onUpdate: async (id, data) => {
@@ -82,6 +86,8 @@ const BudgetTypes = () => {
   // When itemsPerPage is 0 ("Tất cả"), don't send limit parameter to get all items
   if (search) params.search = search;
   if (reportFilter && reportFilter !== 'all') params.budget_type_report = reportFilter;
+  params.sortBy = sortColumn;
+  params.sortOrder = sortDirection;
   const response = await BudgetTypeService.getAll(params);
 
       if (response.success) {
@@ -136,6 +142,11 @@ const BudgetTypes = () => {
     setPage(1);
     fetchBudgetTypes();
   }, [itemsPerPage]);
+
+  // Refetch when sort changes
+  useEffect(() => {
+    fetchBudgetTypes();
+  }, [sortColumn, sortDirection]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -205,6 +216,21 @@ const BudgetTypes = () => {
   const resetForm = () => {
     setEditingBudgetType(null);
     setFormData({ name: '', budget_type_report: 'expense', position: 0 });
+  };
+
+  // Sort functions
+  const handleSort = (column: string) => {
+    if (sortColumn === column) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortColumn(column);
+      setSortDirection('asc');
+    }
+  };
+
+  const getSortIcon = (column: string) => {
+    if (sortColumn !== column) return null;
+    return sortDirection === 'asc' ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />;
   };
 
   const handlePageChange = (newPage: number) => {
@@ -412,11 +438,51 @@ const BudgetTypes = () => {
                   </colgroup>
                   <TableHeader className="bg-background shadow-sm">
                     <TableRow>
-                      <TableHead className="min-w-[180px]">Tên loại ngân sách</TableHead>
-                      <TableHead className="min-w-[120px]">Loại báo cáo</TableHead>
-                      <TableHead className="min-w-[100px]">Vị trí</TableHead>
-                      <TableHead className="min-w-[120px]">Ngày tạo</TableHead>
-                      <TableHead className="min-w-[140px]">Ngày cập nhật</TableHead>
+                      <TableHead 
+                        className="min-w-[180px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('name')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Tên loại ngân sách
+                          {getSortIcon('name')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('budget_type_report')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Loại báo cáo
+                          {getSortIcon('budget_type_report')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[100px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('position')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Vị trí
+                          {getSortIcon('position')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('createdAt')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Ngày tạo
+                          {getSortIcon('createdAt')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[140px] cursor-pointer hover:bg-muted/50 select-none"
+                        onClick={() => handleSort('updatedAt')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Ngày cập nhật
+                          {getSortIcon('updatedAt')}
+                        </div>
+                      </TableHead>
                       <TableHead className="min-w-[120px] text-right">Thao tác</TableHead>
                     </TableRow>
                   </TableHeader>

@@ -464,10 +464,19 @@ const CashFlowTypeTargets = () => {
   };
   const formatCurrency = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND',
-    }).format(numAmount);
+
+    if (numAmount >= 1000000000) { // 1 billion VND
+      const billions = numAmount / 1000000000;
+      return `${billions.toLocaleString('vi-VN')} tỷđ`;
+    } else if (numAmount >= 1000000) { // 1 million VND
+      const millions = numAmount / 1000000;
+      return `${millions.toLocaleString('vi-VN')}trđ`;
+    } else {
+      return new Intl.NumberFormat('vi-VN', {
+        style: 'currency',
+        currency: 'VND',
+      }).format(numAmount);
+    }
   };
 
   return (

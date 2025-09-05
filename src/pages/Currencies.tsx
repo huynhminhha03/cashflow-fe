@@ -18,6 +18,16 @@ import {
   AlertDialogTrigger 
 } from '../components/ui/alert-dialog';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '../components/ui/dialog';
+import { Label } from '../components/ui/label';
+import {
   Table,
   TableBody,
   TableCell,
@@ -42,6 +52,16 @@ import { useInlineEdit } from '../hooks/useInlineEdit';
 const Currencies: React.FC = () => {
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [loading, setLoading] = useState(true);
+  
+  // Create dialog state
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [createFormData, setCreateFormData] = useState({
+    name: '',
+    code: '',
+    exchange_value: '1',
+    symbol: ''
+  });
+  const [isCreating, setIsCreating] = useState(false);
   
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -171,6 +191,70 @@ const Currencies: React.FC = () => {
     }
   };
 
+  const handleCreateCurrency = async () => {
+    try {
+      setIsCreating(true);
+      
+      // Validate form
+      if (!createFormData.name.trim() || !createFormData.code.trim() || !createFormData.symbol.trim()) {
+        toast({
+          title: "Lỗi",
+          description: "Vui lòng điền đầy đủ thông tin",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (parseFloat(createFormData.exchange_value) <= 0) {
+        toast({
+          title: "Lỗi",
+          description: "Tỷ giá phải lớn hơn 0",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const response = await CurrencyService.create(createFormData);
+      
+      if (response.success) {
+        toast({
+          title: "Thành công",
+          description: "Tạo tiền tệ thành công",
+        });
+        
+        // Reset form and close dialog
+        setCreateFormData({
+          name: '',
+          code: '',
+          exchange_value: '1',
+          symbol: ''
+        });
+        setIsCreateDialogOpen(false);
+        
+        // Refresh the list
+        fetchCurrencies();
+      }
+    } catch (error) {
+      console.error('Error creating currency:', error);
+      toast({
+        title: "Lỗi",
+        description: "Không thể tạo tiền tệ",
+        variant: "destructive",
+      });
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  const resetCreateForm = () => {
+    setCreateFormData({
+      name: '',
+      code: '',
+      exchange_value: '1',
+      symbol: ''
+    });
+  };
+
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('vi-VN');
   };
@@ -179,10 +263,101 @@ const Currencies: React.FC = () => {
     <div className="container mx-auto p-6 space-y-6">
       <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold">Quản lý Tiền tệ</h1>
-        <Button>
-          <Plus className="w-4 h-4 mr-2" />
-          Thêm tiền tệ
-        </Button>
+        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+          <DialogTrigger asChild>
+            <Button onClick={resetCreateForm}>
+              <Plus className="w-4 h-4 mr-2" />
+              Thêm tiền tệ
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-[425px]">
+            <DialogHeader>
+              <DialogTitle>Thêm tiền tệ mới</DialogTitle>
+              <DialogDescription>
+                Nhập thông tin cho tiền tệ mới. Tất cả các trường đều bắt buộc.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="name" className="text-right">
+                  Tên tiền tệ
+                </Label>
+                <Input
+                  id="name"
+                  value={createFormData.name}
+                  onChange={(e) => setCreateFormData(prev => ({ ...prev, name: e.target.value }))}
+                  className="col-span-3"
+                  placeholder="Ví dụ: Đồng Việt Nam"
+                />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="code" className="text-right">
+                  Mã tiền tệ
+                </Label>
+                <Input
+                  id="code"
+                  value={createFormData.code}
+                  onChange={(e) => setCreateFormData(prev => ({ ...prev, code: e.target.value.toUpperCase() }))}
+                  className="col-span-3"
+                  placeholder="Ví dụ: VND"
+                  maxLength={3}
+                />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="exchange_value" className="text-right">
+                  Tỷ giá
+                </Label>
+                <Input
+                  id="exchange_value"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={createFormData.exchange_value}
+                  onChange={(e) => setCreateFormData(prev => ({ ...prev, exchange_value: e.target.value }))}
+                  className="col-span-3"
+                  placeholder="1.0"
+                />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="symbol" className="text-right">
+                  Ký hiệu
+                </Label>
+                <Input
+                  id="symbol"
+                  value={createFormData.symbol}
+                  onChange={(e) => setCreateFormData(prev => ({ ...prev, symbol: e.target.value }))}
+                  className="col-span-3"
+                  placeholder="Ví dụ: ₫"
+                  maxLength={5}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={() => setIsCreateDialogOpen(false)}
+                disabled={isCreating}
+              >
+                Hủy
+              </Button>
+              <Button 
+                type="button" 
+                onClick={handleCreateCurrency}
+                disabled={isCreating}
+              >
+                {isCreating ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                    Đang tạo...
+                  </>
+                ) : (
+                  'Tạo tiền tệ'
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
 
       {/* Search and filters */}

@@ -215,13 +215,13 @@ const Transactions = () => {
         setTransactions((prev) => prev.map((t) => (t.id === id ? { ...t, ...(updated as any) } : t)));
         // Reload all data to ensure consistency
         await fetchTransactions();
-        await fetchCurrencies();
-        await fetchCashFlows(moneyType);
-        await fetchBudgets();
-        await fetchBudgetTypes();
-        await fetchDepartments();
-        await fetchCashFlowTypes();
-        await fetchPeriods();
+        // await fetchCurrencies();
+        // await fetchCashFlows(moneyType);
+        // await fetchBudgets();
+        // await fetchBudgetTypes();
+        // await fetchDepartments();
+        // await fetchCashFlowTypes();
+        // await fetchPeriods();
       }
       return response;
     },
@@ -1103,10 +1103,21 @@ const Transactions = () => {
 
   const formatCurrency = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
-    return new Intl.NumberFormat('vi-VN', {
-      style: 'currency',
-      currency: 'VND',
-    }).format(numAmount);
+
+    if (numAmount >= 1000000000 || numAmount <= -1000000000) { // 1 billion VND
+      const billions = numAmount / 1000000000;
+      return `${billions.toLocaleString('vi-VN')} tỷđ`;
+    } else if (numAmount >= 1000000 || numAmount <= -1000000) { // 1 million VND
+      const millions = numAmount / 1000000;
+      return `${millions.toLocaleString('vi-VN')}trđ`;
+    } else {
+      // Format with dots separating every 3 zeros
+      const formatted = new Intl.NumberFormat('vi-VN', {
+        style: 'currency',
+        currency: 'VND',
+      }).format(numAmount);
+      return formatted;
+    }
   };
 
   const formatForeignCurrency = (amount: string | number, currencyCode: string) => {
@@ -1114,6 +1125,15 @@ const Transactions = () => {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: currencyCode,
+    }).format(numAmount);
+  };
+
+  const formatCurrencyForModal = (amount: string | number) => {
+    const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
+    // Always show full amount with dots, no tỷ/tr formatting
+    return new Intl.NumberFormat('vi-VN', {
+      style: 'currency',
+      currency: 'VND',
     }).format(numAmount);
   };
 
@@ -1358,6 +1378,16 @@ const Transactions = () => {
                       value={formData.partner_info}
                       onChange={(e) => setFormData({ ...formData, partner_info: e.target.value })}
                       placeholder="Tên đối tác, thông tin liên quan"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="description">Mô tả</Label>
+                    <Input
+                      id="description"
+                      value={formData.description}
+                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                      placeholder="Mô tả chi tiết về giao dịch"
+                      required
                     />
                   </div>
                   <div className="grid gap-2">
@@ -1740,19 +1770,38 @@ const Transactions = () => {
               {/* Nút check cân quỹ: gọi API và hiển thị kết quả */}
               {(() => {
                 const [open, setOpen] = React.useState(false);
-                const [startDate, setStartDate] = React.useState('');
-                const [endDate, setEndDate] = React.useState('');
+                const [year, setYear] = React.useState(new Date().getFullYear());
+                const [month, setMonth] = React.useState(new Date().getMonth() + 1);
                 const [loadingCheck, setLoadingCheck] = React.useState(false);
+                const [dayCheckData, setDayCheckData] = React.useState<any[]>([]);
+                const [selectedDate, setSelectedDate] = React.useState<string | null>(null);
                 const [checkResult, setCheckResult] = React.useState<any | null>(null);
 
                 const handleCheck = async () => {
                   setLoadingCheck(true);
                   try {
-                    const params: any = {};
-                    if (startDate) params.start_date = startDate;
-                    if (endDate) params.end_date = endDate;
+                    const params: any = { year, month };
+                    const response = await apiClient.get('/api/day-check-fund-balances', params) as any;
+                    
+                    if (response.success && response.data?.dayCheckFundBalances) {
+                      setDayCheckData(response.data.dayCheckFundBalances);
+                    } else {
+                      setDayCheckData([]);
+                    }
+                  } catch (err: any) {
+                    toast({ title: 'Lỗi', description: err?.message || 'Không thể tải dữ liệu cân quỹ', variant: 'destructive' });
+                    setDayCheckData([]);
+                  } finally {
+                    setLoadingCheck(false);
+                  }
+                };
+
+                const handleDateClick = async (dateStr: string) => {
+                  setSelectedDate(dateStr);
+                  setLoadingCheck(true);
+                  try {
+                    const params: any = { date_check: dateStr };
                     const resp = await TransactionService.getCheckFundBalance(params);
-                    // API returns { success, note, data: { ... } }
                     setCheckResult(resp.data || resp?.data?.data || null);
                   } catch (err: any) {
                     toast({ title: 'Lỗi', description: err?.message || 'Không thể kiểm tra cân quỹ', variant: 'destructive' });
@@ -1764,88 +1813,333 @@ const Transactions = () => {
 
                 const reset = () => {
                   setOpen(false);
-                  setStartDate('');
-                  setEndDate('');
+                  setYear(new Date().getFullYear());
+                  setMonth(new Date().getMonth() + 1);
+                  setDayCheckData([]);
+                  setSelectedDate(null);
                   setCheckResult(null);
                 };
 
                 const fmt = (v: any) => typeof v === 'number' ? v.toLocaleString('vi-VN') : (v ?? '-');
 
+                // Generate calendar days
+                const generateCalendarDays = () => {
+                  const days = [];
+                  const firstDay = new Date(year, month - 1, 1);
+                  const lastDay = new Date(year, month, 0);
+                  const startDate = new Date(firstDay);
+                  startDate.setDate(startDate.getDate() - firstDay.getDay());
+
+                  const today = new Date();
+                  today.setHours(0, 0, 0, 0);
+                  
+                  // Create a date-only comparison (ignore time)
+                  const todayDateOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+                  for (let i = 0; i < 42; i++) {
+                    const currentDate = new Date(startDate);
+                    currentDate.setDate(startDate.getDate() + i);
+                    
+                    const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
+                    const isCurrentMonth = currentDate.getMonth() === month - 1 && currentDate.getFullYear() === year;
+                    const isToday = currentDate.toDateString() === today.toDateString();
+                    const currentDateOnly = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
+                    const isFuture = currentDateOnly > todayDateOnly;
+                    
+                    // Find status for this date
+                    const dayData = dayCheckData.find(d => d.date_check === dateStr);
+                    const status = dayData?.status;
+
+                    let bgColor = '';
+                    if (!isCurrentMonth) {
+                      bgColor = 'bg-gray-100';
+                    } else if (isFuture) {
+                      bgColor = 'bg-blue-100 hover:bg-blue-200';
+                    } else if (status === 'match') {
+                      bgColor = 'bg-green-100 hover:bg-green-200';
+                    } else if (status === 'not_match') {
+                      bgColor = 'bg-red-100 hover:bg-red-200';
+                    } else {
+                      bgColor = 'bg-gray-100 hover:bg-gray-200';
+                    }
+
+                    days.push({
+                      date: currentDate.getDate(),
+                      dateStr,
+                      isCurrentMonth,
+                      isToday,
+                      isFuture,
+                      status,
+                      bgColor
+                    });
+                  }
+                  
+                  return days;
+                };
+
                 return (
-                  <div className="relative">
-                    <Button size="lg" className="bg-blue-500 text-white" variant="outline" onClick={() => setOpen((v) => !v)}>
+                  <>
+                    <Button size="lg" className="bg-blue-500 text-white" variant="outline" onClick={() => setOpen(true)}>
                       Kiểm tra cân quỹ
                     </Button>
-                    {open && (
-                      <div className="absolute right-0 z-50 mt-2 w-96 bg-white border border-border rounded-lg shadow-lg p-4 flex flex-col gap-3">
-                        <div className="flex items-center gap-2">
-                          <div className="flex flex-col">
-                            <label className="text-sm">Từ ngày</label>
-                            <input type="date" className="border rounded px-2 py-1" value={startDate} onChange={e => setStartDate(e.target.value)} />
+
+                    <Dialog open={open} onOpenChange={setOpen}>
+                      <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
+                        <DialogHeader>
+                          <DialogTitle className="flex items-center gap-2">
+                            <Receipt className="h-5 w-5" />
+                            Kiểm tra cân quỹ theo tháng
+                          </DialogTitle>
+                          <DialogDescription>
+                            Chọn năm và tháng để xem lịch kiểm tra cân quỹ
+                          </DialogDescription>
+                        </DialogHeader>
+
+                        <div className="space-y-6">
+                          {/* Form nhập năm tháng */}
+                          <div className="flex items-center gap-4 p-4 bg-muted/30 rounded-lg">
+                            <div className="flex flex-col">
+                              <label className="text-sm font-medium">Năm</label>
+                              <select 
+                                className="border rounded px-3 py-2 mt-1" 
+                                value={year} 
+                                onChange={e => setYear(parseInt(e.target.value))}
+                              >
+                                {Array.from({ length: 10 }, (_, i) => {
+                                  const y = new Date().getFullYear() - 5 + i;
+                                  return <option key={y} value={y}>{y}</option>;
+                                })}
+                              </select>
+                            </div>
+                            <div className="flex flex-col">
+                              <label className="text-sm font-medium">Tháng</label>
+                              <select 
+                                className="border rounded px-3 py-2 mt-1" 
+                                value={month} 
+                                onChange={e => setMonth(parseInt(e.target.value))}
+                              >
+                                {Array.from({ length: 12 }, (_, i) => {
+                                  const m = i + 1;
+                                  return <option key={m} value={m}>{m}</option>;
+                                })}
+                              </select>
+                            </div>
+                            <div className="flex items-end gap-2">
+                              <Button size="sm" onClick={handleCheck} disabled={loadingCheck}>
+                                {loadingCheck ? 'Đang tải...' : 'Tải dữ liệu'}
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={reset}>Đặt lại</Button>
+                            </div>
                           </div>
-                          <div className="flex flex-col">
-                            <label className="text-sm">Đến ngày</label>
-                            <input type="date" className="border rounded px-2 py-1" value={endDate} onChange={e => setEndDate(e.target.value)} />
+
+                          {/* Calendar */}
+                          <div className="border rounded-lg p-4">
+                            <div className="text-center mb-4">
+                              <h3 className="text-lg font-medium">
+                                Tháng {month} năm {year}
+                              </h3>
+                            </div>
+                            
+                            {/* Calendar Header */}
+                            <div className="grid grid-cols-7 gap-1 mb-2">
+                              {['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'].map(day => (
+                                <div key={day} className="text-center text-sm font-medium text-muted-foreground py-2">
+                                  {day}
+                                </div>
+                              ))}
+                            </div>
+
+                            {/* Calendar Body */}
+                            <div className="grid grid-cols-7 gap-1">
+                              {generateCalendarDays().map((day, index) => {
+                                // Tính ngày mai để cho phép bấm
+                                const tomorrow = new Date();
+                                tomorrow.setDate(tomorrow.getDate() + 1);
+                                tomorrow.setHours(0, 0, 0, 0);
+                                const currentDateOnly = new Date(day.dateStr);
+                                currentDateOnly.setHours(0, 0, 0, 0);
+                                const isTomorrow = currentDateOnly.getTime() === tomorrow.getTime();
+                                const canClick = day.isCurrentMonth && (!day.isFuture || isTomorrow);
+                                
+                                return (
+                                  <button
+                                    key={index}
+                                    onClick={() => canClick && handleDateClick(day.dateStr)}
+                                    disabled={!canClick}
+                                    className={`
+                                      h-12 w-full rounded-md text-sm font-medium transition-colors
+                                      ${day.bgColor}
+                                      ${day.isToday ? 'ring-2 ring-blue-500' : ''}
+                                      ${!day.isCurrentMonth ? 'text-muted-foreground' : ''}
+                                      ${!canClick ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:shadow-sm'}
+                                      ${selectedDate === day.dateStr ? 'ring-2 ring-primary' : ''}
+                                    `}
+                                  >
+                                    {day.date}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {/* Legend */}
+                            <div className="flex flex-wrap gap-4 mt-4 text-sm">
+                              <div className="flex items-center gap-2">
+                                <div className="w-4 h-4 bg-green-100 border rounded"></div>
+                                <span>Cân quỹ khớp</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <div className="w-4 h-4 bg-red-100 border rounded"></div>
+                                <span>Cân quỹ không khớp</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <div className="w-4 h-4 bg-blue-100 border rounded"></div>
+                                <span>Ngày mai (có thể bấm)</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <div className="w-4 h-4 bg-gray-100 border rounded"></div>
+                                <span>Chưa kiểm tra</span>
+                              </div>
+                            </div>
                           </div>
-                        </div>
 
-                        <div className="flex items-center gap-2">
-                          <Button size="sm" onClick={handleCheck} disabled={loadingCheck}>
-                            {loadingCheck ? 'Đang kiểm tra...' : 'Kiểm tra'}
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={reset}>Đóng</Button>
-                        </div>
+                          {/* Kết quả kiểm tra chi tiết */}
+                          {checkResult && selectedDate && (
+                            <div className="space-y-4">
+                              <div className="text-center">
+                                <h4 className="text-lg font-medium">Chi tiết ngày {new Date(selectedDate).toLocaleDateString('vi-VN')}</h4>
+                              </div>
 
-                        {checkResult && (
-                          <div className="space-y-2 text-sm">
-                            <div className="text-xs text-muted-foreground">Khoảng thời gian</div>
-                            <div className="flex gap-2">
-                              <div><strong>{checkResult.start_date || '-'}</strong></div>
-                              <div>-</div>
-                              <div><strong>{checkResult.end_date || '-'}</strong></div>
-                            </div>
-
-                            <div className="pt-2">
-                              <div className="text-xs text-muted-foreground">Số dư thực tế </div>
-                              <div className="font-medium">{fmt(checkResult.actualEndingBalance)} đ</div>
-                            </div>
-
-                            <div>
-                              <div className="text-xs text-muted-foreground">Số dư hệ thống</div>
-                              <div className="font-medium">{fmt(checkResult.systemEndingBalance)} đ</div>
-                            </div>
-
-                            <div>
-                              <div className="text-xs text-muted-foreground">Kết quả kiểm tra</div>
-                              <div className={`font-bold ${Number(checkResult.checkFundBalance) === 0 ? 'text-success' : Number(checkResult.checkFundBalance) > 0 ? 'text-primary' : 'text-destructive'}`}>{fmt(checkResult.checkFundBalance)} đ</div>
-                            </div>
-
-                            {checkResult.cashFlowTypeE && (
-                              <div className="pt-2">
-                                <div className="text-xs text-muted-foreground">Chi tiết Dư tiền cuối kỳ</div>
-                                <div className="border rounded p-2">
-                                  <div className="font-medium">{checkResult.cashFlowTypeE.name} ({checkResult.cashFlowTypeE.code})</div>
-                                  {Array.isArray(checkResult.cashFlowTypeE.children) && checkResult.cashFlowTypeE.children.map((ch: any) => (
-                                    <div key={ch.id} className="mt-2">
-                                      <div className="font-medium">{ch.name} ({ch.code}) — Tổng: {fmt(ch.totalAmount)} đ</div>
-                                      <div className="pl-4 mt-1 text-sm">
-                                        {Array.isArray(ch.cashFlows) && ch.cashFlows.map((cf: any) => (
-                                          <div key={cf.id} className="flex justify-between">
-                                            <div>{cf.name} ({cf.code})</div>
-                                            <div>{fmt(cf.totalAmount)} đ</div>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  ))}
+                              {/* Tổng quan */}
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="bg-blue-100 p-4 rounded-lg border">
+                                  <div className="text-sm text-muted-foreground">Ngày kiểm tra</div>
+                                  <div className="font-medium">{checkResult.date_check || selectedDate || '-'}</div>
+                                </div>
+                                <div className="bg-green-100 p-4 rounded-lg border">
+                                  <div className="text-sm text-muted-foreground">Số dư thực tế</div>
+                                  <div className="font-medium text-green-600">{fmt(checkResult.actualEndingBalance)} đ</div>
+                                </div>
+                                <div className="bg-orange-50 p-4 rounded-lg border">
+                                  <div className="text-sm text-muted-foreground">Số dư hệ thống</div>
+                                  <div className="font-medium text-orange-600">{fmt(checkResult.systemEndingBalance)} đ</div>
                                 </div>
                               </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
+
+                              {/* Kết quả tổng thể */}
+                              <div className="bg-red-100 p-4 rounded-lg border">
+                                <div className="text-sm text-muted-foreground">Kết quả kiểm tra</div>
+                                <div className={`font-bold text-lg ${Number(checkResult.checkFundBalance) === 0 ? 'text-success' : Number(checkResult.checkFundBalance) > 0 ? 'text-primary' : 'text-destructive'}`}>
+                                  {fmt(checkResult.checkFundBalance)} đ
+                                </div>
+                              </div>
+
+                              {/* So sánh Dư tiền đầu kỳ và cuối kỳ */}
+                              <div className="border rounded-lg p-4">
+                                <div className="text-lg font-medium mb-4 text-center">SO SÁNH DƯ TIỀN ĐẦU KỲ vs CUỐI KỲ</div>
+                                
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                  {/* Dư tiền đầu kỳ (A) */}
+                                  <div className="space-y-3">
+                                    <div className="font-medium text-blue-600 border-b pb-2 text-center">Dư tiền đầu kỳ (A)</div>
+                                    {checkResult.cashFlowTypeA && Array.isArray(checkResult.cashFlowTypeA.children) && checkResult.cashFlowTypeA.children.map((ch: any) => (
+                                      <div key={ch.id} className="space-y-2">
+                                        <div className="font-medium text-sm bg-blue-100 p-2 rounded">{ch.name} ({ch.code})</div>
+                                        <div className="pl-4 space-y-1">
+                                          {Array.isArray(ch.cashFlows) && ch.cashFlows.map((cf: any) => (
+                                            <div key={cf.id} className="flex justify-between text-sm py-1">
+                                              <span>{cf.name} ({cf.code})</span>
+                                              <span className={`font-medium ${cf.totalAmount !== 0 ? 'text-orange-600 font-bold' : 'text-muted-foreground'}`}>
+                                                {fmt(cf.totalAmount)} đ
+                                              </span>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+
+                                  {/* Dư tiền cuối kỳ (E) */}
+                                  <div className="space-y-3">
+                                    <div className="font-medium text-green-600 border-b pb-2 text-center">Dư tiền cuối kỳ (E)</div>
+                                    {checkResult.cashFlowTypeE && Array.isArray(checkResult.cashFlowTypeE.children) && checkResult.cashFlowTypeE.children.map((ch: any) => (
+                                      <div key={ch.id} className="space-y-2">
+                                        <div className="font-medium text-sm bg-green-100 p-2 rounded">{ch.name} ({ch.code})</div>
+                                        <div className="pl-4 space-y-1">
+                                          {Array.isArray(ch.cashFlows) && ch.cashFlows.map((cf: any) => (
+                                            <div key={cf.id} className="flex justify-between text-sm py-1">
+                                              <span>{cf.name} ({cf.code})</span>
+                                              <span className={`font-medium ${cf.totalAmount !== 0 ? 'text-red-600 font-bold' : 'text-muted-foreground'}`}>
+                                                {fmt(cf.totalAmount)} đ
+                                              </span>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Tóm tắt chênh lệch */}
+                              <div className="bg-muted/30 p-4 rounded-lg border">
+                                <div className="text-sm text-muted-foreground mb-3 font-medium">TÓM TẮT CHÊNH LỆCH</div>
+                                <div className="space-y-2 text-sm">
+                                  {(() => {
+                                    const differences = [];
+                                    
+                                    if (checkResult.cashFlowTypeA && checkResult.cashFlowTypeE) {
+                                      // So sánh từng nhóm
+                                      const aChildren = checkResult.cashFlowTypeA.children || [];
+                                      const eChildren = checkResult.cashFlowTypeE.children || [];
+                                      
+                                      aChildren.forEach((aGroup: any) => {
+                                        const eGroup = eChildren.find((e: any) => e.code === aGroup.code.replace('A', 'E'));
+                                        if (eGroup) {
+                                          // So sánh từng cash flow trong nhóm
+                                          (aGroup.cashFlows || []).forEach((aCf: any) => {
+                                            const eCf = (eGroup.cashFlows || []).find((e: any) => e.code === aCf.code.replace('A', 'E'));
+                                            if (eCf && (aCf.totalAmount !== 0 || eCf.totalAmount !== 0)) {
+                                              const diff = eCf.totalAmount - aCf.totalAmount;
+                                              if (diff !== 0) {
+                                                differences.push({
+                                                  name: aCf.name,
+                                                  code: aCf.code,
+                                                  diff: diff
+                                                });
+                                              }
+                                            }
+                                          });
+                                        }
+                                      });
+                                    }
+                                    
+                                    return differences.length > 0 ? (
+                                      differences.map((diff, idx) => (
+                                        <div key={idx} className="flex justify-between py-1 border-b border-border/50 last:border-b-0">
+                                          <span>{diff.name} ({diff.code}):</span>
+                                          <span className={`font-bold ${diff.diff > 0 ? 'text-red-600' : 'text-orange-600'}`}>
+                                            {fmt(diff.diff)} đ
+                                          </span>
+                                        </div>
+                                      ))
+                                    ) : (
+                                      <div className="text-green-600 font-medium text-center py-2">✅ Không có chênh lệch</div>
+                                    );
+                                  })()}
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        <DialogFooter>
+                          <Button variant="outline" onClick={() => setOpen(false)}>
+                            Đóng
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+                  </>
                 );
               })()}
             </div>
@@ -1964,8 +2258,24 @@ const Transactions = () => {
                           {getSortIcon('suggested_code')}
                         </div>
                       </TableHead>
-                      <TableHead className="min-w-[120px]">Chứng từ</TableHead>
-                      <TableHead className="min-w-[120px]">Đã thực hiện</TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                        onClick={() => handleSort('have_documents')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Chứng từ
+                          {getSortIcon('have_documents')}
+                        </div>
+                      </TableHead>
+                      <TableHead 
+                        className="min-w-[120px] cursor-pointer hover:bg-muted/50 transition-colors group"
+                        onClick={() => handleSort('is_paid')}
+                      >
+                        <div className="flex items-center gap-2">
+                          Đã thực hiện
+                          {getSortIcon('is_paid')}
+                        </div>
+                      </TableHead>
                       <TableHead 
                         className="min-w-[120px] cursor-pointer hover:bg-muted/50 transition-colors group"
                         onClick={() => handleSort('transaction_day')}
@@ -2459,6 +2769,165 @@ const Transactions = () => {
           )}
         </CardContent>
       </Card>
+
+      {/* View Transaction Modal */}
+      <Dialog open={isViewDialogOpen} onOpenChange={setIsViewDialogOpen}>
+        <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Eye className="h-5 w-5" />
+              Chi tiết giao dịch
+            </DialogTitle>
+            <DialogDescription>
+              Thông tin chi tiết của giao dịch
+            </DialogDescription>
+          </DialogHeader>
+          {viewingTransaction && (
+            <div className="space-y-6">
+              {/* Basic Information */}
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label className="text-sm font-medium text-muted-foreground">Mô tả</Label>
+                    <p className="text-sm font-medium mt-1">{viewingTransaction.description}</p>
+                  </div>
+                  <div>
+                    <Label className="text-sm font-medium text-muted-foreground">Ngày giao dịch</Label>
+                    <p className="text-sm font-medium mt-1">
+                      {new Date(viewingTransaction.transaction_day).toLocaleDateString('vi-VN')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label className="text-sm font-medium text-muted-foreground">Dòng tiền</Label>
+                    <p className="text-sm font-medium mt-1">
+                      {viewingTransaction.CashFlow?.name || 'N/A'}
+                      {viewingTransaction.CashFlow?.Department && (
+                        <span className="text-muted-foreground block text-xs">
+                          {viewingTransaction.CashFlow.Department.name}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <div>
+                    <Label className="text-sm font-medium text-muted-foreground">Ngân sách</Label>
+                    <p className="text-sm font-medium mt-1">
+                      {viewingTransaction.Budget?.name || 'N/A'}
+                      {viewingTransaction.Budget?.BudgetType && (
+                        <span className="text-muted-foreground block text-xs">
+                          {viewingTransaction.Budget.BudgetType.name}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label className="text-sm font-medium text-muted-foreground">Đối tác</Label>
+                    <p className="text-sm font-medium mt-1">{viewingTransaction.partner_info || '-'}</p>
+                  </div>
+                  <div>
+                    <Label className="text-sm font-medium text-muted-foreground">Mã đề xuất</Label>
+                    <p className="text-sm font-medium mt-1">{viewingTransaction.suggested_code || '-'}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Financial Information */}
+              <div className="border-t pt-4">
+                <h4 className="text-sm font-medium text-muted-foreground mb-3">Thông tin tài chính</h4>
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label className="text-sm font-medium text-muted-foreground">Loại tiền</Label>
+                      <p className="text-sm font-medium mt-1">
+                        {viewingTransaction.Currency ? `${viewingTransaction.Currency.name} (${viewingTransaction.Currency.code})` : 'N/A'}
+                      </p>
+                    </div>
+                    <div>
+                      <Label className="text-sm font-medium text-muted-foreground">Quy đổi VNĐ</Label>
+                      <p className={`text-sm font-medium mt-1 ${getAmountColor(viewingTransaction.amount)}`}>
+                        {formatCurrencyForModal(viewingTransaction.amount)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {viewingTransaction.Currency && viewingTransaction.Currency.code !== 'VND' && (
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label className="text-sm font-medium text-muted-foreground">Số tiền ngoại tệ</Label>
+                        <p className="text-sm font-medium mt-1">
+                          {formatForeignCurrency(viewingTransaction.foreign_currency || 0, viewingTransaction.Currency.code)}
+                        </p>
+                      </div>
+                      <div>
+                        <Label className="text-sm font-medium text-muted-foreground">Tỷ giá</Label>
+                        <p className="text-sm font-medium mt-1">
+                          {viewingTransaction.exchange_value ? 
+                            new Intl.NumberFormat('vi-VN').format(parseFloat(viewingTransaction.exchange_value)) : 
+                            '-'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Status Information */}
+              <div className="border-t pt-4">
+                <h4 className="text-sm font-medium text-muted-foreground mb-3">Trạng thái</h4>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label className="text-sm font-medium text-muted-foreground">Đã thực hiện</Label>
+                    <div className="mt-1">
+                      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                        viewingTransaction.is_paid
+                          ? 'bg-green-100 text-green-800'
+                          : 'bg-yellow-100 text-yellow-800'
+                      }`}>
+                        {viewingTransaction.is_paid ? 'Đã thực hiện' : 'Chưa thực hiện'}
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <Label className="text-sm font-medium text-muted-foreground">Chứng từ</Label>
+                    <div className="mt-1">
+                      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                        viewingTransaction.have_documents
+                          ? 'bg-green-100 text-green-800'
+                          : 'bg-red-100 text-red-800'
+                      }`}>
+                        {viewingTransaction.have_documents ? 'Đủ chứng từ' : 'Thiếu chứng từ'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Metadata */}
+              <div className="border-t pt-4">
+                <h4 className="text-sm font-medium text-muted-foreground mb-3">Thông tin hệ thống</h4>
+                <div className="grid grid-cols-2 gap-4 text-xs text-muted-foreground">
+                  <div>
+                    <span>ID: {viewingTransaction.id}</span>
+                  </div>
+                  <div>
+                    <span>Ngày tạo: {new Date(viewingTransaction.createdAt).toLocaleDateString('vi-VN')}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsViewDialogOpen(false)}>
+              Đóng
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
