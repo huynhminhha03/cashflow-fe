@@ -487,16 +487,15 @@ export class TransactionService {
     return apiClient.getBlob('/api/transactions/export-excel');
   }
   static async ImportExcel(file?: File) {
-    // If no file provided, call import-excel without body (some backends may trigger import by GET)
+    // If no file provided, call import-excel without body
     if (!file) {
       return apiClient.getBlob('/api/transactions/import-excel');
     }
-    // Build a FormData and attempt to send it as a GET body using the non-standard XHR approach.
-    // This mirrors what tools like Postman can do; browsers may ignore bodies on GET, so this is a best-effort.
+    // Build a FormData and send as POST request
     const fd = new FormData();
     fd.append('file', file, file.name);
-    // Try sendGetWithBody directly to the import endpoint.
-    return apiClient.sendGetWithBody('/api/transactions/import-excel', fd);
+    // Use POST method for file upload
+    return apiClient.postFormDataBlob('/api/transactions/import-excel', fd);
   }
 }
 

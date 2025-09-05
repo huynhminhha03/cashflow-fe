@@ -1593,6 +1593,8 @@ const Transactions = () => {
                   a.remove();
                   window.URL.revokeObjectURL(url);
                   toast({ title: 'Nhập Excel', description: 'Tệp kết quả đã được tải xuống.' });
+                  // Reload transactions after successful import
+                  fetchTransactions();
                 }
               } catch (err: any) {
                 toast({ title: 'Lỗi', description: err?.message || 'Không thể nhập excel', variant: 'destructive' });
